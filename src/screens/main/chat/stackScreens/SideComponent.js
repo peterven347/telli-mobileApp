@@ -53,12 +53,12 @@ const CurrDomainHeader = memo(({ i }) => {
             <View style={{ width: "95%", flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                 <Text style={{ fontWeight: "bold", fontSize: 16 }}>{currDomain.domain}</Text>
             </View>
-            <Text>{(currDomain.sectors?.length)} sectors {"  "}
-                {currDomain.sectors?.reduce?.((acc, i) => {
+            <Text>{(currDomain.sectors?.length)} sector{currDomain.sectors?.length > 1 && "s"} {"  "}
+                {/* {currDomain.sectors?.reduce?.((acc, i) => {
                     return (
                         acc + i.data?.length
                     )
-                }, 0)} issues
+                }, 0)} issues */}
             </Text>
             <Text style={{ fontSize: 10 }}>created {dateFormatter(currDomain?._id)}</Text>
             <Divider style={{ marginHorizontal: -50, backgroundColor: "#66f", marginBottom: 8 }} />
@@ -69,7 +69,7 @@ const CurrDomainHeader = memo(({ i }) => {
 const RenderItem = ({ navigation, _id, title, currDomainId, logo, unread, item, setChatBoxSectorId, setChatBoxVisible, setFocusTextInput }) => {
     const handlePress = () => {
         if (currDomainId === "ccccccc" && title !== "AI") {
-            navigation.navigate("live", { screen: "profile", params: { _id: _id, title: title, routeName: "main" } })
+            navigation.navigate("post", { screen: "profile", params: { _id: _id, title: title, routeName: "main" } })
         } else if (currDomainId === "ccccccc" && title === "AI") {
         } else {
             navigation.navigate("sectorDetail", {})
@@ -85,8 +85,10 @@ const RenderItem = ({ navigation, _id, title, currDomainId, logo, unread, item, 
                 <Text style={{ fontWeight: "600", backgroundColor: title === "AI" ? "#66b" : "transparent", marginStart: 4, borderRadius: 2 }}>{title}</Text>
             </Pressable>
 
-            <Pressable style={{ paddingVertical: 6 }} hitSlop={2} onPress={() => { setChatBoxSectorId(_id); setChatBoxVisible(true) }}>
-                <Text numberOfLines={6} style={styles.note}>
+            <Pressable style={{ paddingVertical: 6 }} hitSlop={2} onPress={() => {
+                setChatBoxSectorId(_id); setChatBoxVisible(true);
+            }}>
+                <Text numberOfLines={4} style={styles.note}>
                     {item.note ? item.note
                         : item.type?.startsWith("image") ? '📷'
                             : item.type?.startsWith("audio") ? '⏺️'
@@ -98,18 +100,18 @@ const RenderItem = ({ navigation, _id, title, currDomainId, logo, unread, item, 
 
             <View style={styles.footer}>
                 <View>
-                    <Text style={{ fontSize: 10, color: "#000a" }}>{new Date(item.createdAt).toLocaleTimeString()}</Text>
-                    {/* <Text style={{ fontSize: 10, color: "#000a", position: "relative", top: 16, start: 3 }}>{item._id ? dateFormatter(item?.createdAt) || dateFormatter(item._id) : "--:--"}</Text> */}
+                    <Text style={{ fontSize: 10, color: "#000a" }}>{dateFormatter(item._id) ?? "--:--"}</Text>
                 </View>
 
                 <Pressable hitSlop={6} onPress={() => { setFocusTextInput(true); setChatBoxSectorId(_id); setChatBoxVisible(true) }} style={styles.noteIcon}>
                     {unread >= 1 ? <Badge size={14} style={{ color: "#fff", backgroundColor: "#66b", marginTop: 3, marginBottom: 1, marginEnd: 4 }} >{unread}</Badge>
                         :
-                        <Mi name="notes" size={16} color="#999" />
+                        // <Mi name="notes" size={16} color="#999" />
+                        <View />
                     }
                 </Pressable>
             </View>
-        </View>
+        </View >
     );
 };
 

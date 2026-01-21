@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
-import { Alert, Button, Modal, PermissionsAndroid, Platform, View } from "react-native"
+import { Alert, Button, Modal, PermissionsAndroid, Platform, StyleSheet, Text, View } from "react-native"
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import RNFS from 'react-native-fs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
-import { RTCPeerConnection, RTCIceCandidate, RTCSessionDescription, mediaDevices, RTCView, MediaStream } from 'react-native-webrtc';
+import { RTCPeerConnection, RTCIceCandidate, RTCSessionDescription, mediaDevices, MediaStream } from 'react-native-webrtc';
+import InCallManager from 'react-native-incall-manager';
 import { useChatBoxSectorId, useDomain, useLastMessageId, useToken, useUser } from "../../../store/useStore"
 import { refreshAccessToken, sendPendingIssue, emitMessage } from "../../../apis/chat.api"
 import { initSocket, socketEmit, url } from "../../../apis/socket"
@@ -19,15 +20,43 @@ import SideComponent from "./chat/stackScreens/SideComponent"
 import PeerVideoCall from "./chat/PeerVideoCall"
 const Stack = createNativeStackNavigator()
 
-const configuration = {
+const configurationn = {
     iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
+        // {urls: 'stun:stun.l.google.com:19302' },
         // {
         //     urls: 'turn:relay1.expressturn.com:3478',
         //     username: 'efGHklmn',
         //     credential: 'ABC123xyz'
         // }
     ]
+}
+
+const configuration = {
+    iceServers: [
+        {
+            urls: "stun:stun.relay.metered.ca:80",
+        },
+        {
+            urls: "turn:global.relay.metered.ca:80",
+            username: "166350ef742671af837a2b1a",
+            credential: "tCYtuMq8RAudHHz5",
+        },
+        {
+            urls: "turn:global.relay.metered.ca:80?transport=tcp",
+            username: "166350ef742671af837a2b1a",
+            credential: "tCYtuMq8RAudHHz5",
+        },
+        {
+            urls: "turn:global.relay.metered.ca:443",
+            username: "166350ef742671af837a2b1a",
+            credential: "tCYtuMq8RAudHHz5",
+        },
+        {
+            urls: "turns:global.relay.metered.ca:443?transport=tcp",
+            username: "166350ef742671af837a2b1a",
+            credential: "tCYtuMq8RAudHHz5",
+        },
+    ],
 }
 
 const userContacts = {
@@ -171,7 +200,7 @@ const addSectorDomain = async (sector) => {
     }
 }
 
-function Main({ navigation, route }) {
+function Main({ navigation, route, startCall }) {
     const { domains, setDomains, currDomainId, setCurrDomainId } = useDomain()
     const { chatBoxSectorId, setChatBoxSectorId } = useChatBoxSectorId()
     const [dropVisible, setDropVisible] = useState(false)
@@ -222,7 +251,6 @@ function Main({ navigation, route }) {
             {
                 chatBoxVisible &&
                 <ChatBox navigation={navigation}
-                    // route={route}
                     visible={chatBoxVisible}
                     focusTextInput={focusTextInput}
                     onClose={() => {
@@ -230,6 +258,7 @@ function Main({ navigation, route }) {
                         setChatBoxSectorId("");
                         setFocusTextInput(false)
                     }}
+                    startCall={startCall}
                     currAudio={currAudio}
                     setCurrAudio={setCurrAudio}
                     currAudioId={currAudioId}
@@ -260,8 +289,18 @@ export default function ChatScreen({ navigation }) {
     const [remoteStream, setRemoteStream] = useState(null);
     const [callModalVisible, setCallModalVisible] = useState(false)
     const pc = useRef(null);
+    // pc.addEventListener('connectionstatechange', event => { });
+    // pc.addEventListener('icecandidate', event => { });
+    // pc.addEventListener('icecandidateerror', event => { });
+    // pc.addEventListener('iceconnectionstatechange', event => { });
+    // pc.addEventListener('icegatheringstatechange', event => { });
+    // pc.addEventListener('negotiationneeded', event => { });
+    // pc.addEventListener('signalingstatechange', event => { });
+    // pc.addEventListener('track', event => { });
     const [didIOffer, setDidIoffer] = useState(false);
     const iceCandidatesQueue = useRef([]);
+    let callArgs = useRef({})
+    let isFrontCam = true;
 
     async function requestPermissions() {
         if (Platform.OS === 'android') {
@@ -283,6 +322,50 @@ export default function ChatScreen({ navigation }) {
         }
     };
 
+    const switchSpeaker = () => {
+        InCallManager.setSpeakerphoneOn(!true);
+    };
+
+    const switchCamera = () => {
+        if (!localStream) return;
+        try {
+            const constraints = { facingMode: isFrontCam ? 'environment' : 'user' };
+            localStream.getVideoTracks()[0].applyConstraints(constraints);;
+            isFrontCam = !isFrontCam;
+        } catch (err) {
+            // Handle Error
+        };
+    };
+
+    const toggleAudio = () => {
+        if (!localStream) return;
+        localStream.getAudioTracks().forEach(track => {
+            track.enabled = !track.enabled;
+        });
+    };
+
+    const toggleVideo = async () => {
+        if (!localStream) return;
+        localStream.getVideoTracks().forEach(track => {
+            track.enabled = !track.enabled;
+        });
+    };
+
+    const switchToVideo = async () => {
+        try {
+            const stream = await mediaDevices.getUserMedia({ video: true });
+            setLocalStream(stream)
+            const newVideoTrack = stream.getVideoTracks()[0];
+            localStream.addTrack(newVideoTrack);
+            pc.current.addTrack(newVideoTrack, localStream);
+            const offer = await pc.current.createOffer();
+            await pc.current.setLocalDescription(offer);
+            socketEmit('offer', { sdp: pc.current.localDescription, arg: { video: true } });
+        } catch (err) {
+            console.warn("Failed to get camera:", err);
+        }
+    };
+
     const createPeerConnection = async () => {
         const newPc = new RTCPeerConnection(configuration);
         newPc.onicecandidate = (event) => {
@@ -292,10 +375,9 @@ export default function ChatScreen({ navigation }) {
                 });
             }
         };
+
         newPc.ontrack = event => {
-            console.log('📡 ontrack event:');
             if (event.streams && event.streams[0]) {
-                console.log('Setting remote stream:');
                 // setRemoteStream(event.streams[0]);
                 const inboundStream = new MediaStream();
                 event.streams[0]?.getTracks().forEach(track => inboundStream.addTrack(track));
@@ -306,20 +388,24 @@ export default function ChatScreen({ navigation }) {
         newPc.oniceconnectionstatechange = () => {
             console.log('🧊 ICE connection state:', newPc.iceConnectionState);
         };
+
         newPc.onconnectionstatechange = () => {
             console.log('📡 Connection state:', newPc.connectionState);
+            if (newPc.connectionState === "disconnected") {
+                hangUp()
+            }
         };
 
         newPc.onerror = () => {
             console.log("an error occured")
-        }
+        };
 
         return newPc;
     };
 
     const proceedCall = async () => {
         try {
-            const stream = await mediaDevices.getUserMedia({ audio: true, video: true });
+            const stream = await mediaDevices.getUserMedia(callArgs.current);
             setLocalStream(stream);
             pc.current = await createPeerConnection();
             stream.getTracks().forEach(track => {
@@ -327,23 +413,16 @@ export default function ChatScreen({ navigation }) {
             });
             const offer = await pc.current.createOffer();
             await pc.current.setLocalDescription(offer);
-
-            socketEmit('offer', {
-                sdp: pc.current.localDescription,
-            });
+            socketEmit('offer', { sdp: pc.current.localDescription });
         } catch (err) {
             console.log(err)
         }
     };
 
     const handleOffer = async (payload) => {
-        socketEmit("join-room", "roomId")
         try {
             pc.current = await createPeerConnection();
-            const stream = await mediaDevices.getUserMedia({
-                audio: true,
-                video: true,
-            });
+            const stream = await mediaDevices.getUserMedia(payload.arg ?? callArgs.current);
             setLocalStream(stream);
             stream.getTracks().forEach(track => {
                 pc.current.addTrack(track, stream);
@@ -373,7 +452,6 @@ export default function ChatScreen({ navigation }) {
     const handleAnswer = async (payload) => {
         try {
             await pc.current.setRemoteDescription(new RTCSessionDescription(payload.sdp));
-
             for (const candidate of iceCandidatesQueue.current) {
                 try {
                     await pc.current.addIceCandidate(candidate);
@@ -389,10 +467,14 @@ export default function ChatScreen({ navigation }) {
     };
 
     const hangUp = () => {
-        console.log("hanging up...")
-        // setDidIoffer(false)
-        // setCallModalVisible(false)
+        InCallManager.stop()
+        socketEmit("end-call", "room1")
+        setDidIoffer(false)
+        setCallModalVisible(false)
         if (pc.current) {
+            // pc.current.getSenders().forEach(sender => {
+            //     sender.track?.stop();
+            // });
             pc.current.close();
             pc.current = null;
         }
@@ -404,20 +486,14 @@ export default function ChatScreen({ navigation }) {
             remoteStream.getTracks().forEach(track => track.stop());
             setRemoteStream(null);
         }
-
-        // mediaDevices.getUserMedia({ video: true, audio: true })
-        //     .then(tempStream => {
-        //         tempStream.getTracks().forEach(track => track.stop());
-        //     })
-        //     .catch(err => {
-        //         console.warn("No active devices to stop", err);
-        //     });
     };
 
-    const startCall = () => {
-        setDidIoffer(true)
-        socketEmit("create-room", "the room")
+    const startCall = (arg) => {
+        InCallManager.startRingback()
+        callArgs.current = arg;
+        socketEmit("create-room", { room: "room1", arg: arg })
         setCallModalVisible(true)
+        setDidIoffer(true)
     };
 
     async function downloadFile(url, data, domainId) {
@@ -478,59 +554,6 @@ export default function ChatScreen({ navigation }) {
             if (!socket.connected) {
                 socket.connect()
             }
-
-            // socket.on("test", ({ a }, callback) => {
-            //     console.log(a)
-            //     // callback("uu")
-            // });
-
-            socket.on("join-room", ({ room }) => {
-                console.log(`joining ${room} as guest`)
-                setCallModalVisible(true)
-            });
-
-            socket.on("cancel-call", () => {
-                console.log("cancelling call...")
-                setCallModalVisible(false)
-                setDidIoffer(false)
-            });
-
-            socket.on("user-joined", () => {
-                console.log("guest joined")
-                proceedCall()
-            });
-
-            socket.on('ice-candidate', async (incoming) => {
-                console.log("Receiving ICE candidate...");
-                if (pc.current) {
-                    const candidate = new RTCIceCandidate(incoming.candidate);
-                    if (pc.current.remoteDescription && pc.current.remoteDescription.type) {
-                        try {
-                            await pc.current.addIceCandidate(candidate);
-                            console.log("✅ ICE candidate added immediately");
-                        } catch (err) {
-                            console.error('Error adding received ice candidate', err);
-                        }
-                    } else {
-                        console.log("🕒 Remote description not set. Queuing candidate.");
-                        iceCandidatesQueue.current.push(candidate);
-                    }
-                }
-            });
-
-            socket.on('offer', async (payload) => {
-                console.log('📨 Offer received');
-                await handleOffer(payload);
-            });
-
-            socket.on('answer', async (payload) => {
-                console.log('📨 Answer received');
-                await handleAnswer(payload);
-            });
-
-            socket.on("leave-room", () => {
-                hangUp()
-            });
 
             socket.on("connect", async () => {
                 console.log("socket connected")
@@ -594,7 +617,7 @@ export default function ChatScreen({ navigation }) {
                                         data: [
                                             { ...data, time: Date.now() },
                                             ...(!isSameDay(s.time) ?
-                                                [{ _id: Date.now().toString(), dateInfo: new Date(Date.now()).toLocaleDateString(), createdAt: midnightTimestamp() }] : []),
+                                                [{ _id: Date.now().toString(), dateInfo: midnightTimestamp() }] : []),
                                             ...(s.data || []),
                                         ]
                                     };
@@ -664,6 +687,58 @@ export default function ChatScreen({ navigation }) {
                 }
             });
 
+            socket.on("join-room", (payload) => {
+                InCallManager.start({ media: "audio", ringback: '_DEFAULT_' })
+                callArgs.current = payload.arg
+                setCallModalVisible(true)
+            });
+
+            socket.on("peer-joined", () => {
+                InCallManager.stopRingback()
+                proceedCall()
+            });
+
+            socket.on('ice-candidate', async (incoming) => {
+                console.log("Receiving ICE candidate...");
+                if (pc.current) {
+                    const candidate = new RTCIceCandidate(incoming.candidate);
+                    if (pc.current.remoteDescription && pc.current.remoteDescription.type) {
+                        try {
+                            await pc.current.addIceCandidate(candidate);
+                            console.log("✅ ICE candidate added immediately");
+                        } catch (err) {
+                            console.error('Error adding received ice candidate', err);
+                        }
+                    } else {
+                        console.log("🕒 Remote description not set. Queuing candidate.");
+                        iceCandidatesQueue.current.push(candidate);
+                    }
+                }
+            });
+
+            socket.on('offer', async (payload) => {
+                console.log('📨 Offer received');
+                await handleOffer(payload);
+            });
+
+            socket.on('answer', async (payload) => {
+                console.log('Answer received');
+                await handleAnswer(payload);
+            });
+
+            socket.on("call-ignored", () => {
+                InCallManager.stopRingback()
+                setCallModalVisible(false)
+            });
+
+            socket.on("call-cancelled", () => {
+                InCallManager.stopRingtone()
+                InCallManager.stop()
+                setCallModalVisible(false)
+            });
+
+            socket.on("end-call", hangUp);
+
             socket.on("connect_error", (err) => {
                 if (err.message === "invalid token") {
                     console.log("Token expired or missing");
@@ -672,14 +747,13 @@ export default function ChatScreen({ navigation }) {
                     })();
                 }
                 else {
-                    console.log(err);
-                    console.log("socket error");
+                    console.log("socket error", err);
                 }
             });
 
             socket.on("disconnect", (reason) => {
                 console.log("ds")
-                console.warn('Socket disconnected:', reason);
+                console.log('Socket disconnected:', reason);
                 setFetchedSectorIds([])
             });
         }
@@ -687,23 +761,31 @@ export default function ChatScreen({ navigation }) {
     }, []);
 
     return (
-        <>
-            <Modal visible={callModalVisible}
+        <View style={{ flex: 1 }}>
+            <Modal
+                visible={callModalVisible}
+                animationType="fade"
                 onRequestClose={() => setCallModalVisible(false)}
             >
                 <PeerVideoCall
                     localStream={localStream}
                     remoteStream={remoteStream}
                     didIOffer={didIOffer}
+                    pickCall={() => { InCallManager.stopRingtone(); InCallManager.stop(); socketEmit("join-room", "room1"); }}
+                    ignoreCall={() => { InCallManager.stopRingtone(); InCallManager.stop(); socketEmit("ignore-call"); setCallModalVisible(false); }}
+                    cancelCall={() => { InCallManager.stopRingback(); socketEmit("cancel-call"); setCallModalVisible(false); }}
                     hangUp={hangUp}
+                    toggleAudio={toggleAudio}
+                    toggleVideo={toggleVideo}
+                    switchSpeaker={switchSpeaker}
+                    switchCamera={switchCamera}
+                    switchToVideo={switchToVideo}
                 />
             </Modal>
-            {/* <Button title="rrr" onPress={startCall} />
-            <Button title="hangup" onPress={hangUp} /> */}
             <Stack.Navigator screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="main">
                     {(props) => (
-                        <Main{...props} />
+                        <Main{...props} startCall={startCall} />
                     )}
                 </Stack.Screen>
                 <Stack.Screen name="sectorDetail" component={SectorDetail} options={{}} />
@@ -711,9 +793,10 @@ export default function ChatScreen({ navigation }) {
                 <Stack.Screen name="addSector" component={AddSector} options={{ animation: "slide_from_left" }} />
                 <Stack.Screen name="addContacts" component={AddContacts} options={{ animation: "fade_from_bottom" }} />
             </Stack.Navigator>
-        </>
+        </View>
     )
 }
+//		"react-native-callkeep": "^4.3.16",
 
 
 

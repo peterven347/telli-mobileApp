@@ -219,7 +219,7 @@ export default function FrontPage({ navigation }) {
 		<>
 			<View style={styles.top}>
 				<View style={styles.topIcons}>
-					<Mi name="live-tv" size={24} color="#66b" onPress={() => navigation.navigate("tv")}/>
+					<Mi name="live-tv" size={24} color="#66b" onPress={() => navigation.navigate("channels")}/>
 				</View>
 				<TouchableOpacity onPress={() => { navigation.navigate("textBoard") }} style={styles.sendButton}>
 					<Mci name="plus" size={36} color="#fff" />

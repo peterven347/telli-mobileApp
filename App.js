@@ -5,7 +5,7 @@ import Ion from "react-native-vector-icons/Ionicons"
 import Mci from 'react-native-vector-icons/MaterialCommunityIcons'
 import PushNotification from 'react-native-push-notification'
 import SplashScreen from 'react-native-splash-screen'
-import { AppState, I18nManager, Linking, PermissionsAndroid, StatusBar, View } from "react-native"
+import { AppState, I18nManager, Linking, PermissionsAndroid, StatusBar, StyleSheet, View } from "react-native"
 import { getApp } from '@react-native-firebase/app'
 import { getMessaging, onMessage, requestPermission } from '@react-native-firebase/messaging'
 import { PaperProvider } from "react-native-paper"
@@ -26,7 +26,7 @@ import ChatScreen from "./src/screens/main/ChatScreen"
 import GameScreen from "./src/screens/main/GameScreen"
 import ProfileScreen from "./src/screens/main/ProfileScreen"
 import Post from "./src/screens/main/PostScreen"
-import Aa from "./src/screens/main/Aa"
+import Temp from "./src/screens/main/Temp"
 
 I18nManager.allowRTL(true)
 const Stack = createNativeStackNavigator()
@@ -150,7 +150,6 @@ function AppContent() {
 							<Tab.Navigator
 								screenOptions={({ route }) => ({
 									headerShown: false,
-									tabBarHideOnKeyboard: true,
 									tabBarShowLabel: false,
 									tabBarIcon: ({ focused }) => {
 										let Icon
@@ -192,32 +191,28 @@ function AppContent() {
 												borderRadius: 30,
 												textAlign: "center",
 												backgroundColor: focused ? "#44b1" : "#ddd1",
+												// transform: route.name === "game" ? [{ rotate: '45deg' }] : []
 											}} />
 										)
 									},
 									tabBarIconStyle: { marginTop: 6 },
 									tabBarStyle: {
-										elevation: 0,
 										borderTopWidth: 0,
-										zIndex: 1
+										// elevation: 0,
+										// zIndex: 1
 									},
 									tabBarBackground: () => ( // this removes the grey opacity when I click tab icon
 										<View
-											style={{
-												backgroundColor: "#fdfdfd",
-												height: '100%',
-												width: '100%',
-												borderWidth: 0
-											}}
+											style={styles.tabBarBackground}
 										/>
 									),
 								})}
 							>
-								<Tab.Screen name="post" component={Post} />
-								<Tab.Screen name="a" component={Aa} />
 								<Tab.Screen name="chat" component={ChatScreen} />
 								<Tab.Screen name="game" component={GameScreen} />
+								<Tab.Screen name="post" component={Post} />
 								<Tab.Screen name="profile" component={ProfileScreen} />
+								<Tab.Screen name="a" component={Temp} />
 							</Tab.Navigator>
 							:
 							<Stack.Navigator
@@ -244,3 +239,12 @@ export default function App() {
 		</GestureHandlerRootView>
 	);
 }
+
+const styles = StyleSheet.create({
+	tabBarBackground: {
+		backgroundColor: "#fdfdfd",
+		height: '100%',
+		width: '100%',
+		borderWidth: 0
+	}
+})

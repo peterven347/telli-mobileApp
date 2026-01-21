@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
-import { Dimensions, FlatList, I18nManager, Keyboard, RefreshControl, Text, ScrollView, StyleSheet, View, Pressable, TouchableOpacity } from "react-native"
+import { Dimensions, FlatList, I18nManager, Image, Keyboard, RefreshControl, Text, ScrollView, StyleSheet, View, Pressable, TouchableOpacity } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Avatar, Portal, Searchbar, Tooltip } from "react-native-paper";
 import { useDomain, useToken } from "../../../../../store/useStore";
@@ -9,6 +9,8 @@ import { url } from "../../../../../apis/socket";
 import Mci from "react-native-vector-icons/MaterialCommunityIcons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import showSnackBar from "../../../../../utils/snackBar";
+import Oct from "react-native-vector-icons/Octicons"
+
 
 const { width, height } = Dimensions.get("screen");
 const initialWidth = 75
@@ -218,9 +220,9 @@ export default function ResizableComponent({ navigation }) {
                                         //     return (acc + i.data?.length)
                                         // }, 0)}issues`
                                     }>
-                                        <Avatar.Image
+                                        <Image
+                                            style={styles.avatarImg}
                                             source={{ uri: `${url}/files/domainLogo/${i.logo}`, headers: { Authorization: "Bearer " + accessToken } }}
-                                            size={46} label={index}
                                             onPress={() => {
                                                 if (currDomainId !== i._id) { //prevents unnecessary rerendering
                                                     setCurrDomainId(i._id); saveCurrDomain(i._id); dismissKeyboard();
@@ -234,7 +236,7 @@ export default function ResizableComponent({ navigation }) {
                                     : <View style={{ width: 46 }} />
                                 }
                                 <Text numberOfLines={numberOfLines} ellipsizeMode="tail" style={{ fontSize: 10, fontWeight: 600, textAlign: "center", color: "#fff" }}>{i.domain?.replaceAll(" ", "\n")}</Text>
-                                <Avatar.Text label="" size={4} backgroundColor={i?._id === currDomainId ? "#fff" : null} style={styles.currDomainIndicator} />
+                                <Oct name="dot-fill" size={7} color={i?._id === currDomainId ? "#fff" : "#449"} style={{ marginBottom: 2 }} />
                             </Animated.View>
                         );
                     })
@@ -266,8 +268,11 @@ export default function ResizableComponent({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-    currDomainIndicator: {
-        marginBottom: 2
+    avatarImg: {
+        width: 46,
+        height: 46,
+        borderRadius: 23,
+        backgroundColor: "#eee"
     },
     domainView: {
         paddingBottom: 40,

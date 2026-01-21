@@ -70,8 +70,7 @@ export default function Profile({ navigation, route }) {
     const { _id, userName, title, routeName } = route.params
     return (
         <>
-            <TouchableOpacity onPress={() => { navigation.goBack(); }} style={styles.backBtn}>
-                {/* <TouchableOpacity onPress={() => { routeName ? navigation.navigate("home", { screen: routeName }) : navigation.goBack() }} style={styles.backBtn}> */}
+            <TouchableOpacity onPress={() => { navigation.reset({ index: 0, routes: [{ name: "frontPage" }] }) }} style={styles.backBtn}>
                 <Mci name="arrow-left-thin" size={32} margin="auto" color="#fff" />
             </TouchableOpacity>
             <Image source={require("../../../assets/images/rrrrr.jpg")} style={styles.backdrop} />

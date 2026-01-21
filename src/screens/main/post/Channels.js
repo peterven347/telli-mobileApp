@@ -1,16 +1,29 @@
 import React, { useEffect } from 'react';
 import { View, FlatList, Text, Image, StyleSheet, TouchableOpacity, TextInput, Pressable } from 'react-native';
 import Ion from 'react-native-vector-icons/Ionicons';
+import Mi from "react-native-vector-icons/MaterialIcons";
+import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import { Avatar } from 'react-native-paper';
+import Oct from "react-native-vector-icons/Octicons"
 
-const ChannelCard = ({ channel, navigation }) => {
+const TiltedDots = ({ onPress }) => {
     return (
-        <Pressable style={styles.ChannelCard} onPress={() => { navigation.navigate("tvScreen", channel) }}>
-            <Image source={{ uri: "https://img-s-msn-com.akamaized.net/tenant/amp/entityid/BB1msFQx?w=0&h=0&q=60&m=6&f=jpg&u=t" }} style={{ width: 60, height: 60, borderRadius: 8 }} />
-            <View style={{ flex: 1, height: 60, marginLeft: 10,  backgroundColor: "", justifyContent: "center" }}>
+        <Pressable style={styless.container} onPress={onPress}>
+            <View style={[styless.dot, styless.dotSmall]} />
+            <View style={[styless.dot, styless.dotMedium]} />
+            <View style={[styless.dot, styless.dotLarge]} />
+        </Pressable>
+    );
+};
+
+const RenderItem = ({ channel, navigation }) => {
+    return (
+        <Pressable style={styles.ChannelCard} onPress={() => { navigation.navigate("viewer", channel) }}>
+            <Image source={{ uri: "https://img-s-msn-com.akamaized.net/tenant/amp/entityid/BB1msFQx?w=0&h=0&q=60&m=6&f=jpg&u=t" }} style={{ width: 60, height: 60, borderRadius: 50 }} />
+            <View style={{ flex: 1, height: 60, marginLeft: 10, backgroundColor: "", justifyContent: "center" }}>
                 <Text style={{ fontSize: 16, fontWeight: '600' }}>{channel.name}</Text>
                 <View style={{ flexDirection: 'row', backgroundColor: "" }}>
-                    {channel.isLive && <Avatar.Text label="" size={4} backgroundColor={"#0f0"} style={{ marginTop: 5, marginEnd: 4 }} />}
+                    {/* {channel.isLive && <Oct name="dot-fill" size={4} style={{ marginTop: 5, marginEnd: 4 }}/>} */}
                     <Text style={{ fontSize: 12, color: '#666' }}>{channel.description}</Text>
                 </View>
             </View>
@@ -18,18 +31,18 @@ const ChannelCard = ({ channel, navigation }) => {
     );
 }
 
-const data = [
+const channels = [
     {
         _id: "101",
-        name: "Discovery Channel",
+        name: "Tunde_1",
         thumbnail: "https://cdn.example.com/thumbnails/discovery.jpg",
         description: "Explore the wonders of science, nature, and technology with Discovery Channel.",
-        streamUrl: "https://stream.example.com/discovery.m3u8",
+        streamUrl: "http://10.23.62.152:8889/cam2",
         isLive: true
     },
     {
         _id: "102",
-        name: "HBO",
+        name: "grind and grind",
         thumbnail: "https://cdn.example.com/thumbnails/hbo.jpg",
         description: "HBO brings you award-winning series, movies, and exclusive content.",
         streamUrl: "https://stream.example.com/hbo.m3u8",
@@ -43,31 +56,55 @@ const data = [
     }
 ]
 
-
 export default function Channels({ navigation }) {
     return (
         <View style={{ flex: 1, backgroundColor: '#fff' }}>
-            <View style={styles.searchAndBack}>
-                <Ion name="search" size={20} color="#666" />
+            <View style={styles.searchAndDots}>
+                <Mci name="arrow-left-thin" size={26} onPress={() => { navigation.goBack() }} />
                 <View style={styles.search}>
                     <Ion name="search" size={20} color="#666" />
                     <TextInput
                         placeholder="search"
-                        style={{ marginLeft: 8, backgroundColor: "red", flex: 1 }}
+                        style={{ backgroundColor: "#ccc", width: "90%", height: 44, borderRadius: 50 }}
                         placeholderTextColor="#999"
                     />
                 </View >
+                <TiltedDots onPress={() => navigation.navigate("streamer")} />
             </View>
             <FlatList
-                data={data}
-                keyExtractor={(item) => item._id.toString()}
-                renderItem={({ item }) => <ChannelCard channel={item} navigation={navigation} />}
+                data={channels}
+                keyExtractor={(item) => item._id}
+                renderItem={({ item }) => <RenderItem channel={item} navigation={navigation} />}
                 contentContainerStyle={{ paddingBottom: 20 }}
             />
         </View>
     );
 };
 
+const styless = StyleSheet.create({
+    container: {
+        flexDirection: 'row',
+        alignItems: 'flex-end',
+        transform: [{ rotate: '-12deg' }],
+    },
+    dot: {
+        backgroundColor: '#66b',
+        borderRadius: 50,
+        marginHorizontal: 2,
+    },
+    dotSmall: {
+        width: 4,
+        height: 4,
+    },
+    dotMedium: {
+        width: 6,
+        height: 6,
+    },
+    dotLarge: {
+        width: 9,
+        height: 9,
+    },
+});
 
 const styles = StyleSheet.create({
     ChannelCard: {
@@ -75,7 +112,7 @@ const styles = StyleSheet.create({
         margin: 10,
         padding: 10,
         backgroundColor: '#f9f9f9',
-        borderRadius: 10,
+        borderRadius: 50,
         shadowColor: '#000',
         shadowOpacity: 0.1,
         shadowRadius: 5,
@@ -83,21 +120,22 @@ const styles = StyleSheet.create({
         alignItems: "center"
     },
     search: {
+        width: "80%",
         flexDirection: 'row',
-        flex: 1,
-        padding: 8,
-        backgroundColor: '#f000f0',
-        borderRadius: 10,
+        // flex: 1,
+        marginStart: 2,
+        marginEnd: "auto",
+        paddingStart: 8,
+        backgroundColor: '#ccc',
+        borderRadius: 50,
         alignItems: 'center'
     },
-    searchAndBack: {
+    searchAndDots: {
+        width: "100%",
+        alignSelf: "center",
         flexDirection: "row",
+        paddingHorizontal: 4,
         alignItems: "center",
-        justifyContent: 'space-between',
         margin: 10,
-        // paddingStart: 22,
-        paddingEnd: 8,
-        columnGap: 28,
-        backgroundColor: "grey"
     },
 })

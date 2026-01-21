@@ -126,7 +126,9 @@ dependencies {
     implementation("com.facebook.react:react-android")
     // implementation('com.google.firebase:firebase-messaging:20.0.0')
     implementation "com.google.firebase:firebase-messaging:23.4.1"
-
+    // implementation 'com.github.NodeMedia:NodeMediaClient-Android:4.0.11'
+    implementation "com.github.pedroSG94.RootEncoder:library:2.6.6"
+    
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
     } else {

@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useAnimatedValue } from 'react-native';
 import Oct from "react-native-vector-icons/Octicons"
 
-const Dropdown = ({ dropVisible, setDropVisible, dropDSectorId, setDropDSectorId, data }) => {
+const Dropdown = ({ dropVisible, setDropVisible, chatBoxSectorId, setChatBoxSectorId, data }) => {
     const dropdownAnim = useAnimatedValue(0)
 
     useEffect(() => {
@@ -30,12 +30,12 @@ const Dropdown = ({ dropVisible, setDropVisible, dropDSectorId, setDropDSectorId
             <Oct name="triangle-down" size={24} color="#444" width={24} style={{ textAlign: "center" }} />
             {dropVisible &&
                 <Animated.View style={[styles.dropdown, { height: dropdownHeight }]}>
-                    <Text style={{ ...styles.allSector, backgroundColor: "#333" }} onPress={() => { setDropDSectorId(""); setDropVisible(false) }}>select</Text>
+                    {/* <Text style={{ ...styles.allSector, backgroundColor: "#333" }} onPress={() => { setChatBoxSectorId(""); setDropVisible(false) }}>select</Text> */}
                     <ScrollView showsVerticalScrollIndicator={false} >
                         {
                             data.map((i, index) =>
-                                <TouchableOpacity key={i._id} onPress={() => { setDropDSectorId(i._id); setDropVisible(false) }}>
-                                    <Text numberOfLines={1} style={{ padding: 10, marginBottom: 2, color: "#eee", fontWeight: 500, backgroundColor: dropDSectorId === i._id ? "#444" : "" }}>
+                                <TouchableOpacity key={i._id} onPress={() => { setChatBoxSectorId(i._id); setDropVisible(false) }}>
+                                    <Text numberOfLines={1} style={{ padding: 10, marginBottom: 2, color: "#eee", fontWeight: 500, backgroundColor: chatBoxSectorId === i._id ? "#444" : "" }}>
                                         {i.title}
                                     </Text>
                                 </TouchableOpacity>

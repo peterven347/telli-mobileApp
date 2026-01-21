@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FlatList, Image, Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { Dimensions, FlatList, Image, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { Easing, interpolate, LinearTransition, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { launchCamera, launchImageLibrary } from "react-native-image-picker";
 import { Button, TextInput } from 'react-native-paper';
 import Ant from "react-native-vector-icons/AntDesign";
@@ -9,12 +10,13 @@ import Sli from "react-native-vector-icons/SimpleLineIcons";
 import { useCreatePost } from "../../../../apis/post.api";
 import showSnackBar from '../../../../utils/snackBar';
 
+const { width } = Dimensions.get('window');
+
 export default function TextBoard({ _id, navigation }) {
     const { mutate, isLoading, isSuccess, isError } = useCreatePost();
     const [imageData, setImageData] = useState([])
     const [textInput, setTextInput] = useState("")
     const inputRef = useRef(null);
-
 
     const cc = () => {
         if (!textInput.trim() && imageData.length === 0) return;
@@ -81,6 +83,15 @@ export default function TextBoard({ _id, navigation }) {
         Keyboard.dismiss()
     };
 
+    const translateX = useSharedValue(width)
+
+    const keyboard = useAnimatedKeyboard({
+        isStatusBarTranslucentAndroid: true,
+    })
+    const animatedStyle = useAnimatedStyle(() => ({
+        transform: [ { translateY: -keyboard.height.value }],
+    }));
+
     useEffect(() => {
         setTimeout(() => {
             inputRef.current?.focus();
@@ -100,7 +111,7 @@ export default function TextBoard({ _id, navigation }) {
                     onPress={cc}
                 />
             </View>
-            <View style={{ flex: 1 }}>
+            <Animated.View style={[ animatedStyle]}>
                 <TextInput
                     value={textInput}
                     placeholder='Write here'
@@ -110,9 +121,9 @@ export default function TextBoard({ _id, navigation }) {
                     textColor='#444'
                     onChangeText={(e) => setTextInput(e)}
                     outlineStyle={{ borderWidth: 0, borderRadius: 0 }}
-                    style={{ backgroundColor: "#fff", paddingBottom: 14 }}
+                    style={{ backgroundColor: "#f00", paddingBottom: 14, minHeight: 150, maxHeight: 300 }}
                 />
-            </View>
+            </Animated.View>
             <View style={styles.imgContainer}>
                 <FlatList
                     horizontal

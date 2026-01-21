@@ -255,7 +255,7 @@ export const appendMessage = async (data, sectorId, _id) => {
                         data: [
                             { ...message, name: data.name },
                             ...(!isSameDay(s.time) ?
-                                [{ _id: Date.now().toString(), dateInfo: new Date(Date.now()).toLocaleDateString(), createdAt: midnightTimestamp() }] : []),
+                                [{ _id: Date.now().toString(), dateInfo: midnightTimestamp() }] : []),
                             ...(s.data || []),
                         ],
                     };

@@ -1,11 +1,12 @@
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Dimensions, Image, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View, TouchableWithoutFeedback } from 'react-native';
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Dimensions, Image, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View, TouchableWithoutFeedback } from 'react-native';
 import Animated, { Easing, interpolate, LinearTransition, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import RNFS from "react-native-fs"
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import Share from 'react-native-share';
+import { useFocusEffect } from '@react-navigation/native';
 import { useChatBoxSectorId, useDomain, useUser } from '../../../../store/useStore';
-import { dateFormatter } from '../../../../utils/dateFormatter';
+import { chatDate } from '../../../../utils/dateFormatter';
 import { appendMessage } from '../../../../apis/chat.api';
 import { url } from '../../../../apis/socket';
 import ExpandableInput from './ExpandableInput';
@@ -15,7 +16,6 @@ import Doc from "./mediaTypes/Doc"
 import Picture from "./mediaTypes/Picture"
 import Video from "./mediaTypes/Video"
 const { width } = Dimensions.get('window');
-// _q78mtgTgccT2a
 
 const shareFile = async (fileUri) => {
 	try {
@@ -36,11 +36,15 @@ const shareFile = async (fileUri) => {
 	}
 };
 
+const forwardMessages = (ids) => {
+
+}
+
 function DateInfo({ info }) {
 	return (
 		<View style={{ marginVertical: 10 }}>
 			<View style={{ backgroundColor: '#eee3', paddingHorizontal: 12, borderRadius: 12 }}>
-				<Text style={{ color: '#555', fontSize: 12, fontWeight: '600' }}>{info.dateInfo}</Text>
+				<Text style={{ color: '#777', fontSize: 12, fontWeight: '600' }}>{chatDate(info._id)}</Text>
 			</View>
 		</View>
 	)
@@ -109,7 +113,7 @@ const RenderThumbNail = ({ item, deleteFile }) => {
 
 };
 
-const RenderItem = memo(({ item, selectedMessagesId, hideMessageTools, handlePress, handleLongPress, currAudioId, setCurrAudioId, currAudio, setCurrAudio, allSliders, setAllSliders }) => {
+const RenderItem = memo(({ item, selectedMessages, hideMessageTools, handlePress, handleLongPress, currAudioId, setCurrAudioId, currAudio, setCurrAudio, allSliders, setAllSliders }) => {
 	const { user } = useUser.getState();
 	const isMine = item.creator_id === user._id;
 	let content;
@@ -125,9 +129,7 @@ const RenderItem = memo(({ item, selectedMessagesId, hideMessageTools, handlePre
 
 	if (item.note) {
 		content = <Note isMine={isMine} item={item} handlePress={handlePress} handleLongPress={handleLongPress} />;
-	} else if (item.dateInfo) {
-		content = <DateInfo info={item} />;
-	} else {
+	} else if (item.type) {
 		switch (true) {
 			case item.type?.startsWith('image/'):
 				content = <Picture item={item} handlePress={handlePress} handleLongPress={handleLongPress} />;
@@ -170,13 +172,15 @@ const RenderItem = memo(({ item, selectedMessagesId, hideMessageTools, handlePre
 			default:
 				content = <Doc isMine={isMine} item={item} bgColor="#ccc" handlePress={handlePress} handleLongPress={handleLongPress} />;
 		}
+	} else {
+		content = <DateInfo info={item} />;
 	}
 
 	return (
 		<Pressable style={
 			[styles.messageContainer,
 			{
-				backgroundColor: selectedMessagesId.includes(item._id) ? "#b4c6a766" : null,
+				backgroundColor: selectedMessages.some(i => i._id === item._id) ? "#b4c6a766" : null,
 				alignItems: item.dateInfo ? "center" : isMine ? 'flex-end' : 'flex-start',
 			}]}
 			onPress={() => {
@@ -197,7 +201,7 @@ const RenderItem = memo(({ item, selectedMessagesId, hideMessageTools, handlePre
 			ref={itemRef}
 		>
 			{content}
-			{selectedMessagesId.includes(item._id) && (
+			{selectedMessages.includes(item._id) && (
 				<View
 					pointerEvents="auto"
 					style={{
@@ -210,18 +214,18 @@ const RenderItem = memo(({ item, selectedMessagesId, hideMessageTools, handlePre
 	);
 });
 
-export default function ChatBox({ navigation, visible, focusTextInput, onClose, currAudio, setCurrAudio, currAudioId, setCurrAudioId, allSliders, setAllSliders }) {
+export default function ChatBox({ navigation, visible, focusTextInput, onClose, startCall, currAudio, setCurrAudio, currAudioId, setCurrAudioId, allSliders, setAllSliders }) {
 	const translateX = useSharedValue(width)
 	const { currDomainId, domains, setDomains } = useDomain()
 	const { chatBoxSectorId } = useChatBoxSectorId()
 	const [files, setFiles] = useState([])
 	const [textInput, setTextInput] = useState('');
-	const [callModalVisible, setCallModalVisible] = useState(false)
-	const [selectedMessagesId, setSelectedMessagesId] = useState([]);
+	const [selectedMessages, setSelectedMessages] = useState([]);
 	const [y, setY] = useState(0);
 	const [cameraOn, setCameraOn] = useState(false)
 	const domain = domains.find(i => i._id === currDomainId)
 	const sector = domain?.sectors?.find(j => j._id === chatBoxSectorId)
+	const filesFlatListRef = useRef(null)
 
 	const keyboard = useAnimatedKeyboard({
 		isStatusBarTranslucentAndroid: true,
@@ -259,13 +263,13 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 	};
 
 	const handlePress = (item) => {
-		if (selectedMessagesId.length === 0) {
+		if (selectedMessages.length === 0) {
 			return true
 		} else {
-			if (selectedMessagesId.includes(item._id)) {
-				setSelectedMessagesId(prev => prev.filter(i => i !== item._id));
+			if (selectedMessages.some(i => i._id === item._id)) {
+				setSelectedMessages(prev => prev.filter(i => i._id !== item._id));
 			} else {
-				setSelectedMessagesId(prev => [...prev, item._id]);
+				setSelectedMessages(prev => [...prev, item]);
 			}
 			return false
 		}
@@ -275,7 +279,7 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 		// const { nativeEvent } = event;
 		// const { pageY } = nativeEvent;
 		// setY(pageY)
-		setSelectedMessagesId(prev => [...prev, item._id]);
+		setSelectedMessages(prev => [...prev, item]);
 	};
 
 	const delMessage = (_ids) => {
@@ -294,8 +298,9 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 				};
 			})
 		);
-		setSelectedMessagesId([])
+		setSelectedMessages([])
 	};
+
 	useEffect(() => {
 		translateX.value = withTiming(
 			visible ? 0 : width - 75,
@@ -305,6 +310,17 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 			}
 		);
 	}, [visible]);
+
+	useEffect(() => {
+		navigation.getParent()?.setOptions({
+			tabBarStyle: { display: 'none' },
+		});
+
+		return () =>
+			navigation.getParent()?.setOptions({
+				tabBarStyle: { borderTopWidth: 0 },
+			});
+	}, []);
 
 	useEffect(() => {
 		setDomains(prev =>
@@ -327,8 +343,8 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 	useEffect(() => {
 		if (Platform.OS === 'android') {
 			const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
-				if (selectedMessagesId.length >= 1) {
-					setSelectedMessagesId([])
+				if (selectedMessages.length >= 1) {
+					setSelectedMessages([])
 				} else {
 					onClose?.();
 				}
@@ -339,96 +355,103 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 	}, []);
 
 	return (
-		<Animated.View style={[styles.container, animatedStyle]}>
-			<Modal visible={cameraOn} onRequestClose={() => setCameraOn(false)}>
-				<CameraView setFiles={setFiles} close={() => { setCameraOn(false) }} />
-			</Modal>
-			{selectedMessagesId.length >= 1 &&
-				<View style={[styles.popup]}>
-					<Mci name="close" size={28} color="#fff" onPress={() => setSelectedMessagesId([])} />
-					<Mci name="delete-outline" size={28} color="#fff" onPress={() => delMessage(selectedMessagesId)} />
-					<Mci name="share-variant" size={26} color="#fff" onPress={() => shareFile(item.uri)} />
-					<Mci name="share" size={26} color="#fff" onPress={() => shareFile(item.uri)} />
-				</View>
-			}
+		<View style={styles.container}>
 			<View style={styles.sectionHeader} >
 				<Mci name="arrow-left-thin" size={26} onPress={() => {
-					if (selectedMessagesId.length >= 1) {
-						setSelectedMessagesId([])
+					if (selectedMessages.length >= 1) {
+						setSelectedMessages([])
 					} else {
 						onClose();
 					}
 				}} />
-				<Image source={{ uri: `${url}/files/domainLogo/${sector.logo}`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.sectorLogo} />
+				<Image source={{ uri: `${url}/files/domainLogo/${sector?.logo}`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.sectorLogo} />
 				<Text numberOfLines={1} style={[styles.title, {}]} onPress={handleNavigate}>
 					{sector.title}
 				</Text>
-				<Mci name="phone-outline" size={24} onPress={() => { setCallModalVisible(true) }} style={{ marginStart: "auto", marginEnd: 18 }} />
-				<Mci name="video-outline" size={24} onPress={() => { setCallModalVisible(true) }} />
+				<Mci name="phone-outline" size={24} onPress={() => startCall({ audio: true })} style={{ marginStart: "auto", marginEnd: 18 }} />
+				<Mci name="video-outline" size={24} onPress={() => startCall({ audio: true, video: true })} />
+				{selectedMessages.length >= 1 &&
+					<View style={[styles.popup]}>
+						<Mci name="close" size={24} color="#fff" onPress={() => setSelectedMessages([])} />
+						<Mci name="delete-outline" size={24} color="#fff" onPress={() => delMessage(selectedMessages)} />
+						<Mci name="share" size={22} color="#fff" onPress={() => forwardMessages(selectedMessages)} />
+						{selectedMessages.every(i => "note" in i) && <Mci name="content-copy" size={22} color="#fff" onPress={() => delMessage(selectedMessages)} />}
+						{selectedMessages.length === 1 && !selectedMessages[0].note && <Mci name="share-variant" size={24} color="#fff" onPress={() => shareFile(selectedMessages[0].uri)} />}
+						<View style={{ width: 28, marginStart: "auto", alignItems: "center" }}>
+							<Text style={{ fontSize: 24, fontWeight: "500", color: "#fff" }}>{selectedMessages.length}</Text>
+						</View>
+					</View>
+				}
 			</View>
-			<Animated.FlatList
-				inverted
-				data={sector.data}
-				initialNumToRender={15}
-				removeClippedSubviews
-				maxToRenderPerBatch={50}
-				keyExtractor={(item) => item._id || item.id}
-				itemLayoutAnimation={LinearTransition}
-				renderItem={({ item }) => <RenderItem
-					item={item}
-					selectedMessagesId={selectedMessagesId}
-					hideMessageTools={() => { setSelectedMessagesId([]) }}
-					handlePress={(e) => {
-						if (!item.dateInfo && item._id) {
-							return handlePress(item);
-						}
-					}}
-					handleLongPress={(e) => {
-						if (!item.dateInfo && item._id) {
-							handleLongPress(e, item);
-						}
-					}}
-					currAudio={currAudio}
-					setCurrAudio={setCurrAudio}
-					currAudioId={currAudioId}
-					setCurrAudioId={setCurrAudioId}
-					allSliders={allSliders}
-					setAllSliders={setAllSliders}
-				/>}
-				style={{ marginBottom: 8 }}
-				contentContainerStyle={{
-					flexGrow: 1,
-					justifyContent: 'flex-end',
-				}}
-				ListEmptyComponent={<Text style={{ textAlign: "center", color: "#bbb" }}>Type to send your first message</Text>}
-			/>
-			<FlatList
-				horizontal
-				keyboardShouldPersistTaps="always"
-				showsHorizontalScrollIndicator={false}
-				data={files}
-				keyExtractor={item => item.sourceUri || item.path}
-				contentContainerStyle={{ columnGap: 4, alignItems: "center", paddingStart: 4 }}
-				renderItem={({ item }) =>
-					<RenderThumbNail
+			<Animated.View style={[styles.container, animatedStyle]}>
+				<Modal visible={cameraOn} onRequestClose={() => setCameraOn(false)}>
+					<CameraView setFiles={setFiles} close={() => { setCameraOn(false) }} />
+				</Modal>
+				<Animated.FlatList
+					inverted
+					data={sector.data}
+					initialNumToRender={15}
+					removeClippedSubviews //
+					maxToRenderPerBatch={50}
+					keyExtractor={(item) => item._id || item.id}
+					itemLayoutAnimation={LinearTransition}
+					renderItem={({ item }) => <RenderItem
 						item={item}
-						deleteFile={() => setFiles(prev => prev.filter(i => (i.sourceUri || i.path) !== (item.sourceUri || item.path)))}
+						selectedMessages={selectedMessages}
+						hideMessageTools={() => { setSelectedMessages([]) }}
+						handlePress={(e) => {
+							if (!item.dateInfo && item._id) {
+								return handlePress(item);
+							}
+						}}
+						handleLongPress={(e) => {
+							if (!item.dateInfo && item._id) {
+								handleLongPress(e, item);
+							}
+						}}
+						currAudio={currAudio}
+						setCurrAudio={setCurrAudio}
+						currAudioId={currAudioId}
+						setCurrAudioId={setCurrAudioId}
+						allSliders={allSliders}
+						setAllSliders={setAllSliders}
 					/>}
-			/>
-			<View style={[styles.textBox]}>
-				<ExpandableInput
-					navigation={navigation}
-					textInput={textInput}
-					focusTextInput={focusTextInput}
-					setTextInput={setTextInput}
-					setFiles={setFiles}
-					setCameraOn={() => setCameraOn(true)}
+					style={{ marginBottom: 8, marginTop: 46 }}
+					contentContainerStyle={{
+						flexGrow: 1,
+						justifyContent: 'flex-end'
+					}}
+					ListEmptyComponent={<Text style={{ textAlign: "center", color: "#bbb" }}>Type to send your first message</Text>}
 				/>
-				<TouchableOpacity onPress={handleSendMessage} style={styles.sendButton}>
-					<Mci name={textInput || files.length > 0 ? "send" : "microphone-outline"} size={28} color="#af7" />
-				</TouchableOpacity>
-			</View>
-		</Animated.View>
+				<FlatList
+					horizontal
+					ref={filesFlatListRef}
+					keyboardShouldPersistTaps="always"
+					showsHorizontalScrollIndicator={false}
+					data={files}
+					keyExtractor={item => item.sourceUri || item.path}
+					contentContainerStyle={{ columnGap: 4, alignItems: "center", paddingStart: 4 }}
+					// onContentSizeChange={() => filesFlatListRef.current.scrollToEnd({ animated: true })}
+					renderItem={({ item }) =>
+						<RenderThumbNail
+							item={item}
+							deleteFile={() => setFiles(prev => prev.filter(i => (i.sourceUri || i.path) !== (item.sourceUri || item.path)))}
+						/>}
+				/>
+				<View style={styles.textBox}>
+					<ExpandableInput
+						textInput={textInput}
+						focusTextInput={focusTextInput}
+						setTextInput={setTextInput}
+						setFiles={setFiles}
+						setCameraOn={() => setCameraOn(true)}
+					/>
+					<TouchableOpacity onPress={handleSendMessage} style={styles.sendButton}>
+						<Mci name={textInput || files.length > 0 ? "send" : "microphone-outline"} size={28} color="#af7" />
+					</TouchableOpacity>
+				</View>
+			</Animated.View>
+		</View>
 	);
 };
 
@@ -448,18 +471,17 @@ const styles = StyleSheet.create({
 		alignSelf: "flex-end",
 		paddingTop: 8,
 		backgroundColor: '#fff',
-		// paddingHorizontal: 4,
 		zIndex: 2
 	},
-	cont: {
-		width: "100%",
-		height: "100%",
-	},
-	extraIcons: {
-		flexDirection: 'row',
-		justifyContent: 'flex-start',
-		marginBottom: 4,
-	},
+	// cont: {
+	// 	width: "100%",
+	// 	height: "100%",
+	// },
+	// extraIcons: {
+	// 	flexDirection: 'row',
+	// 	justifyContent: 'flex-start',
+	// 	marginBottom: 4,
+	// },
 	fileName: {
 		fontSize: 11,
 		color: "#fff",
@@ -473,14 +495,14 @@ const styles = StyleSheet.create({
 		paddingHorizontal: 2,
 		flexGrow: 1
 	},
-	input: {
-		width: "86%",
-		maxHeight: 120,
-		paddingStart: 39,
-		fontSize: 16,
-		backgroundColor: '#f2f2f2',
-		borderRadius: 20,
-	},
+	// input: {
+	// 	width: "80%",
+	// 	maxHeight: 120,
+	// 	paddingStart: 39,
+	// 	fontSize: 16,
+	// 	backgroundColor: '#f2f2f2',
+	// 	borderRadius: 20,
+	// },
 	mediaIcon: {
 		backgroundColor: "#fafafa",
 		borderRadius: "50%",
@@ -504,16 +526,14 @@ const styles = StyleSheet.create({
 	},
 	popup: {
 		padding: 4,
-		height: 38, // cover sector pic
-		width: "100%",
-		borderRadius: 2,
+		height: 54,
+		width: width - 75,
 		zIndex: 1,
 		position: 'absolute',
-		alignSelf: "center",
 		flexDirection: "row",
 		alignItems: "center",
 		columnGap: 24,
-		backgroundColor: "#aad",
+		backgroundColor: "rgba(41, 41, 56, 1)",
 	},
 	rmFile: {
 		position: "absolute",
@@ -521,11 +541,15 @@ const styles = StyleSheet.create({
 		top: 2
 	},
 	sectionHeader: {
+		width: width - 75,
+		height: 54,
 		paddingEnd: 10,
-		marginTop: 4,
-		marginBottom: 12,
+		backgroundColor: "#fff",
 		flexDirection: "row",
 		alignItems: "center",
+		position: "absolute",
+		right: "auto",
+		zIndex: 3
 	},
 	sectorLogo: {
 		width: 34,
@@ -535,10 +559,10 @@ const styles = StyleSheet.create({
 		backgroundColor: "#ccc"
 	},
 	sendButton: {
-		backgroundColor: "#f2f2f2",
-		width: "12%",
-		borderRadius: "50%",
+		width: 40,
 		height: 40,
+		borderRadius: "50%",
+		backgroundColor: "#f2f2f2",
 		justifyContent: "center",
 		alignItems: "center",
 	},
@@ -546,8 +570,8 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		alignItems: "flex-end",
 		justifyContent: "space-between",
-		paddingHorizontal: 4,
-		// backgroundColor: "grey"
+		paddingEnd: 2,
+		marginBottom: 4,
 	},
 	thumbContainer: {
 		width: 160,

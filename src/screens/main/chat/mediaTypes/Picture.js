@@ -6,7 +6,7 @@ export default function Picture({ item, handlePress, handleLongPress }) {
             onPress={() => handlePress(item._id)}
             onLongPress={() => handleLongPress(item)}
         >
-            <Image source={{ uri: item.uri }} style={{ width: 150, height: 200, borderRadius: 4, backgroundColor: '#ccc' }} />
+            <Image source={{ uri: item.uri }} style={{ width: 230, height: 280, borderRadius: 4, backgroundColor: '#ccc' }} />
             <Text
                 style={
                     {

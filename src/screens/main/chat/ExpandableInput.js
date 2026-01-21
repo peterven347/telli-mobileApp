@@ -4,7 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import { keepLocalCopy, pick, types } from '@react-native-documents/picker'
 import Mci from "react-native-vector-icons/MaterialCommunityIcons";
 
-export default function ExpandableInput({ navigation, textInput, focusTextInput, setTextInput, setFiles, setCameraOn }) {
+export default function ExpandableInput({ textInput, focusTextInput, setTextInput, setFiles, setCameraOn }) {
     const [expanded, setExpanded] = useState(false);
     const height = useSharedValue(0);
     const keyboardOffset = useSharedValue(0);
