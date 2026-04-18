@@ -9,6 +9,8 @@ export default function Audio({ isMine, item, currAudioId, setCurrAudioId, currA
     const [sliderValue, setSliderValue] = useState(0);
     const [sliderMaxValue, setSliderMaxValue] = useState(0);
     const [isSeeking, setIsSeeking] = useState(false)
+    const ttt = useRef(0)
+
 
     //     setAllSliders(prev => ({
     //     ...prev,
@@ -40,7 +42,7 @@ export default function Audio({ isMine, item, currAudioId, setCurrAudioId, currA
     const onStartPlay = async () => {
         try {
             currAudio?.pausePlayer()
-            setCurrAudioId(item._id || item.id);
+            setCurrAudioId(item._id);
             setCurrAudio(soundRef.current)
             if (sliderValue) {
                 await soundRef.current.resumePlayer()
@@ -74,7 +76,7 @@ export default function Audio({ isMine, item, currAudioId, setCurrAudioId, currA
     };
 
     const onValueChange = (val) => {
-        if (isSeeking) setSliderValue(val);
+        setSliderValue(val);
     };
 
     const onSlidingStart = () => {
@@ -88,7 +90,7 @@ export default function Audio({ isMine, item, currAudioId, setCurrAudioId, currA
         } catch (err) {
             console.error(err);
         } finally {
-            setTimeout(() => setIsSeeking(false), 200);
+            setIsSeeking(false)
         }
     };
 
@@ -114,12 +116,13 @@ export default function Audio({ isMine, item, currAudioId, setCurrAudioId, currA
             <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <View style={styles.ppIconView}>
                     {
-                        (item._id || item.id) === currAudioId ?
+                        (item._id) === currAudioId ?
                             <Mci name="pause" size={32} color="#66b" onPress={onPausePlay} />
                             : <Mci name="play" size={40} color="#66b" onPress={onStartPlay} />
                     }
                 </View>
                 <Slider
+
                     style={styles.slider}
                     minimumValue={0}
                     maximumValue={sliderMaxValue}
@@ -139,7 +142,9 @@ export default function Audio({ isMine, item, currAudioId, setCurrAudioId, currA
                     <Text style={{ fontWeight: 500, fontSize: 9, position: "relative", right: 4 }}>{sliderValue > 0 ? "/ " : ""}</Text>
                     <Text style={{ fontWeight: 500, fontSize: 9 }}>{formatTime(sliderMaxValue)}</Text>
                 </View>
-                <Text style={{ fontSize: 10 }}>14:08</Text>
+                <Text style={[styles.time, { color: item._id ? '#111' : '#999' }]}>
+                    {new Date(item.createdAt || item.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </Text>
             </View>
         </Pressable>
     );
@@ -174,6 +179,15 @@ const styles = StyleSheet.create({
         marginEnd: 8,
         backgroundColor: '#fff4',
     },
+    time: {
+        position: 'absolute',
+        bottom: 2,
+        right: 6,
+        fontSize: 10,
+        backgroundColor: "#fff3",
+        paddingHorizontal: 3,
+        borderRadius: 3,
+    }
 });
 
 // export default function Audio({ isMine, item, currAudioId, setCurrAudioId, currAudio, setCurrAudio, handlePress, handleLongPress, allSliders, setAllSliders }) {

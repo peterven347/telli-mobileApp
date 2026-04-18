@@ -8,7 +8,7 @@ import Oct from "react-native-vector-icons/Octicons"
 
 const TiltedDots = ({ onPress }) => {
     return (
-        <Pressable style={styless.container} onPress={onPress}>
+        <Pressable hitSlop={10} style={styless.container} onPress={onPress}>
             <View style={[styless.dot, styless.dotSmall]} />
             <View style={[styless.dot, styless.dotMedium]} />
             <View style={[styless.dot, styless.dotLarge]} />
@@ -137,5 +137,5 @@ const styles = StyleSheet.create({
         paddingHorizontal: 4,
         alignItems: "center",
         margin: 10,
-    },
+        },
 })

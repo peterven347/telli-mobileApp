@@ -31,20 +31,33 @@ const keychainStorage = {
 	},
 };
 
+export const useServerTime = create(
+	persist(
+		(set) => ({
+			serverTime: "",
+			setServerTime: (time) => set({ serverTime: time }),
+		}),
+		{
+			name: "serverTime",
+			storage: createJSONStorage(() => AsyncStorage),
+			// partialize: (state) => ({ accessToken: state.accessToken }),
+		}
+	)
+);
+
 export const useDomain = create((set) => (
 	{
-		domains: [],
 		currDomainId: "ccccccc",
-		fetchedSectorIds: [],
-		setDomains: (updater) =>
-			set((state) => ({
-				domains: typeof updater === 'function' ? updater(state.domains) : updater
-			})),
-			setCurrDomainId: (state) => set({ currDomainId: state }),
-			setFetchedSectorIds: (updater) =>
-				set((state) => ({
-					fetchedSectorIds: typeof updater === 'function' ? updater(state.fetchedSectorIds) : updater
-				})),
+		setCurrDomainId: (state) => set({ currDomainId: state }),
+		// fetchedSectorIds: [],
+		// setDomains: (updater) =>
+		// 	set((state) => ({
+		// 		domains: typeof updater === 'function' ? updater(state.domains) : updater
+		// 	})),
+		// 	setFetchedSectorIds: (updater) =>
+		// 		set((state) => ({
+		// 			fetchedSectorIds: typeof updater === 'function' ? updater(state.fetchedSectorIds) : updater
+		// 		})),
 	}
 ))
 

@@ -42,6 +42,7 @@ export default function Streamer({ navigation }) {
 
     return (
         <Modal statusBarTranslucent onRequestClose={() => { navigation.goBack() }}>
+            {/* <Text style={{color: "#fff", zIndex: 66}}>fghuiop</Text> */}
             <View style={styles.container}>
                 {/* <StatusBar
                     hidden
@@ -60,12 +61,10 @@ export default function Streamer({ navigation }) {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        height: '100%',
-        backgroundColor: '#000',
+        backgroundColor: '#fff',
     },
     stream: {
         flex: 1,
-        // height: 300,
         width: '100%',
         backgroundColor: '#fff',
 

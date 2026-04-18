@@ -1,18 +1,45 @@
 import * as Keychain from "react-native-keychain";
+import showSnackBar from "../../utils/snackBar";
 import { useDomain, usePending, useToken, useUser } from "../store/useStore";
-import { isSameDay } from "../utils/isSameDay";
-import showSnackBar from "../utils/snackBar";
-import { disconnectSocket, refreshSocketToken, socketEmit } from "./socket";
-import { url } from "./socket";
+import { isSameDay } from "../../utils/isSameDay";
+import { disconnectSocket, refreshSocketToken, initSocket, socketEmit, url } from "./socket";
+import { publicEncrypt } from "react-native-quick-crypto";
+import { Alert } from "react-native";
+import { BSON } from "realm";
+export const CHAT_URL = `${url}/chat`
 
-const CHAT_URL = `${url}/chat`
 const { setDomains, setFetchedSectorIds } = useDomain.getState()
 const { user } = useUser.getState()
-const genId = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
+
 function midnightTimestamp() {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
 };
+
+// const getNewRefreshToken = async () => {
+//     try {
+//         const val = await fetch(`${url}/user/login`, {
+//             method: "POST",
+//             headers: {
+//                 "Content-Type": "application/json",
+//             },
+//             body: JSON.stringify({
+//                 email: email,
+//                 password: password,
+//                 fcmToken: fcmToken
+//             })
+//         })
+//         const res = await val.json()
+//         if (res.success === true) {
+//             await setAccessToken(res.accessToken)
+//             await Keychain.setGenericPassword("refreshToken", res.refreshToken, { service: "refreshToken" });
+//             const socket = await initSocket();
+//             socket.connect()
+//         }
+//     } catch (err) {
+//         console.log(err)
+//     }
+// }
 
 export const refreshAccessToken = async () => {
     console.log("refreshing token")
@@ -38,7 +65,7 @@ export const refreshAccessToken = async () => {
     } else {
         if (res.message === "log in") {
             disconnectSocket()
-            await setAccessToken("")
+            await setAccessToken("") // replace with gwtNewRefreshToken ?
         }
         return null
     }
@@ -174,12 +201,12 @@ export const sendPendingVotes = async (issuesId) => {
     }
 };
 
-export const emitMessage = async (message) => {
+export const emitMessage = async (message, publicKey) => {
+    // console.log(message)
     const sectorId = message.sector_id
     const { accessToken } = useToken.getState()
     try {
-        if (message.hasOwnProperty("uri")) {
-
+        if (message.uri) {
             const formData = new FormData();
             formData.append("file", {
                 uri: message.uri,
@@ -210,19 +237,26 @@ export const emitMessage = async (message) => {
                 console.log("uploaded file")
             }
         } else {
-            const { uri, type, size, ...rest } = message
-            socketEmit("message", rest)
+            // const { id, domain_id, sector_id, ...rest } = message
+            if (message.domain_id === "ccccccc") {
+                const secureMessage = publicEncrypt({ key: publicKey }, Buffer.from(JSON.stringify(message)))
+                socketEmit("direct-message", { buf: secureMessage, sectorId: message.sector_id, id: message.id })
+            } else {
+                socketEmit("sector-message", message)
+            }
         }
     } catch (err) {
         console.log(err)
     }
 };
 
-export const appendMessage = async (data, sectorId, _id) => {
+export const appendMessage = async (data, sectorId, domainId, time, realm, publicKey) => {
+    const id = new BSON.ObjectId()
     const message = typeof data === "string" ?
         {
-            id: genId(),
-            domainId: _id,
+            action: "MESSAGE",
+            id: id,
+            domain_id: domainId,
             sector_id: sectorId,
             creator_id: user._id,
             createdAt: Date.now(),
@@ -230,193 +264,37 @@ export const appendMessage = async (data, sectorId, _id) => {
         }
         :
         {
-            id: genId(),
-            domainId: _id,
+            action: "MESSAGE",
+            id: id,
+            domain_id: domainId,
             sector_id: sectorId,
             creator_id: user._id,
             createdAt: Date.now(),
+            type: data.type,
             sourceUri: data.sourceUri || `file://${data.path}`,
             uri: data.localUri || `file://${data.path}`,
-            type: data.type,
             name: data.name ? `${Date.now()}-${data.name}` : `${Date.now()}-Telli-img.jpg`,
             size: data.size
         }
-    setDomains((prev) =>
-        prev.map((d) => {
-            if (d._id !== _id) return d;
-            return {
-                ...d,
-                time: Date.now(),
-                sectors: d.sectors.map((s) => {
-                    if (s._id !== sectorId) return s;
-                    return {
-                        ...s,
-                        time: s.time ? Date.now() > s.time ? Date.now() : s.time : Date.now(),
-                        data: [
-                            { ...message, name: data.name },
-                            ...(!isSameDay(s.time) ?
-                                [{ _id: Date.now().toString(), dateInfo: midnightTimestamp() }] : []),
-                            ...(s.data || []),
-                        ],
-                    };
-                }),
-            };
-        })
-    );
-    emitMessage(message)
+    realm.write(() => {
+        if (!isSameDay(time)) {
+            realm.create("Data", { id: new BSON.ObjectId(), domain_id: domainId, sector_id: sectorId, creator_id: "user", createdAt: midnightTimestamp(), dateInfo: "true" })
+        }
+        realm.create("Data", message)
+        const sector = realm.objectForPrimaryKey("Sector", sectorId);
+        if (sector) {
+            sector.time = time ? Date.now() > time ? Date.now() : time : Date.now()
+        }
+        const domain = realm.objectForPrimaryKey("Domain", domainId);
+        if (domain) {
+            domain.time = Date.now()
+        }
+    })
+    emitMessage(message, publicKey)
 };
-
-// export const chatt = async (textInput, imageData, sectorId, _id) => {
-//     const formData = new FormData();
-//     formData.append("note", textInput);
-//     imageData.forEach((i) => {
-//         formData.append("files", {
-//             uri: i.uri,
-//             type: i.type,
-//             name: `${_id}-${i.fileName}`,
-//         });
-//     });
-//     try {
-//         const { accessToken } = useToken.getState()
-//         const httpCall = await fetch(`${url}/issue/${sectorId}/cc`, {
-//             headers: {
-//                 Authorization: `Bearer ${accessToken}`,
-//             },
-//             method: "POST",
-//             body: formData,
-//         });
-//         const res = await httpCall.json();
-//         if (res.exp) {
-//             const accessToken_ = await refreshAccessToken();
-//             if (accessToken_) {
-//                 return chat({ textInput, imageData, sectorId, _id, });
-//             } else {
-//                 console.log("repeat");
-//             }
-//         } else if (res.success === false) {
-//             showSnackBar("an error occured");
-//         } else if (res.success === true) {
-//             setDomains((prev) =>
-//                 prev.map((d) => {
-//                     if (d._id !== "ccccccc") return d;
-//                     return {
-//                         ...d,
-//                         time: Date.now(),
-//                         sectors: d.sectors.map((s) => {
-//                             if (s._id !== sectorId) return s;
-//                             return {
-//                                 ...s,
-//                                 time: Date.now(),
-//                                 data: [
-//                                     ...(s.data || []),
-//                                     ...(!isSameDay(s.time) ?
-//                                         [{ _id: Date.now().toString(), creator_id: "user", note: new Date(Date.now()).toLocaleDateString(), createdAt: midnightTimestamp() }] : []),
-//                                     { ...res.data, time: Date.now() },
-//                                 ],
-//                             };
-//                         }),
-//                     };
-//                 })
-//             );
-//         }
-//     } catch (err) {
-//         console.log(err)
-//     }
-// }
-
-
-
-// try {
-//     // throw new Error("Network request failed");
-//     const { accessToken } = useToken.getState()
-//     console.log(.connected)
-//     const httpCall = await fetch(`${url}/issue/${sectorId}`, {
-//         headers: {
-//             Authorization: `Bearer ${accessToken}`,
-//         },
-//         method: "POST",
-//         body: formData,
-//     });
-//     const res = await httpCall.json();
-
-//     if (res.exp) {
-//         const accessToken_ = await refreshAccessToken();
-//         if (accessToken_) {
-//             return createIssue({
-//                 textInput,
-//                 imageData,
-//                 sectorId,
-//                 _id,
-//             });
-//         } else {
-//             console.log("repeat");
-//         }
-//     }
-//     else if (res.success === false) {
-//         showSnackBar("an error occured");
-//     } else if (res.success === true) {
-//         setDomains((prev) =>
-//             prev.map((d) => {
-//                 if (d._id !== _id) return d;
-//                 return {
-//                     ...d,
-//                     time: Date.now(),
-//                     sectors: d.sectors.map((s) => {
-//                         if (s._id !== res.data.sector_id) return s;
-//                         return {
-//                             ...s,
-//                             time: Date.now(),
-//                             data: [
-//                                 ...(s.data || []),
-//                                 ...(!isSameDay(s.time) ?
-//                                     [{ _id: Date.now().toString(), creator_id: "user", note: new Date(Date.now()).toLocaleDateString(), createdAt: ts }] : []),
-//                                 { ...res.data, time: Date.now() },
-//                             ],
-//                         };
-//                     }),
-//                 };
-//             })
-//         );
-//     }
-// } catch (err) {
-//     if (err.message === "Network request failed") {
-//         const id = genId();
-//         setPending({
-//             id: id,
-//             domainId: _id,
-//             sectorId: sectorId,
-//             note: textInput,
-//             pictures: imageData,
-//         });
-//         setDomains((prev) =>
-//             prev.map((d) => {
-//                 if (d._id !== _id) return d;
-//                 return {
-//                     ...d,
-//                     time: Date.now(),
-//                     sectors: d.sectors.map((s) => {
-//                         if (s._id !== sectorId) return s;
-//                         return {
-//                             ...s,
-//                             time: Date.now(),
-//                             data: [
-//                                 ...(s.data || []),
-//                                 ...(!isSameDay(s.time) ?
-//                                     [{ _id: Date.now().toString(), creator_id: "user", note: new Date(Date.now()).toLocaleDateString(), createdAt: ts }] : []),
-//                                 { id: id, creator_id: user._id, sector_id: sectorId, note: textInput, pictures: imageData.map((i) => i.uri), time: Date.now() },
-//                             ],
-//                         };
-//                     }),
-//                 };
-//             })
-//         );
-//     }
-// }
-
 
 let delay = 125
 let totalTimeout = 0
-
 // useEffect(() => {
 //     let timer;
 //     const timeout = totalTimeout

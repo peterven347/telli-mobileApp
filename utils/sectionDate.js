@@ -1,4 +1,5 @@
-export function dateFormatter(dateString) {
+export function sectionDate(dateString) {
+	// if (dateString && dateString.startsWith("gen_")) return ''
 	if (!dateString || dateString.length < 8) return null;
 	const now = new Date();
 
@@ -18,11 +19,11 @@ export function dateFormatter(dateString) {
 	if (diffMs < msPerDay && now.getDate() === date.getDate()) {
 		return formatTime(date);
 	} else if (diffMs < msPerDay * 2 && now.getDate() - date.getDate() === 1) {
-		return "yesterday";
+		return "Yesterday";
 	} else if (diffMs < msPerWeek) {
 		// const daysAgo = Math.floor(diffMs / msPerDay);
 		// return `${daysAgo} days ago`;
-		return `${date.toLocaleDateString([], { weekday: 'long' })} ${formatTime(date)}`;
+		return `${date.toLocaleDateString([], { weekday: 'short' })} ${formatTime(date)}`;
 	} else {
 		return formatDate(date);
 	}
@@ -46,24 +47,24 @@ export function chatDate(input) {
 			day: 'numeric',
 		});
 
-	// same calendar day
 	if (
 		diffMs < msPerDay &&
-		now.toDateString() === date.toDateString()
+		now.toDateString() === new Date(date).toDateString()
 	) {
-		return formatTime(date);
+		return "Today";
+		// return formatTime(date);
 	}
 
-	// yesterday (safe across months/years)
+	//a day before
 	const yesterday = new Date(now);
 	yesterday.setDate(now.getDate() - 1);
-	if (date.toDateString() === yesterday.toDateString()) {
+	if (new Date(date).toDateString() === yesterday.toDateString()) {
 		return "yesterday";
 	}
 
 	// within last week
 	if (diffMs < msPerWeek) {
-		return `${date.toLocaleDateString([], { weekday: 'long' })} ${formatTime(date)}`;
+		return `${new Date(date).toLocaleDateString([], { weekday: 'short' })} ${formatTime(date)}`;
 	}
 
 	// older

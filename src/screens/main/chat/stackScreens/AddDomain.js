@@ -5,19 +5,22 @@ import Ion from 'react-native-vector-icons/Ionicons';
 import { BackHandler, Image, Keyboard, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { RadioButton, TextInput } from 'react-native-paper';
 import { Easing } from 'react-native-reanimated';
-import { useDelegateContact, useDomain, useDomainImg, useToken, useUser } from "../../../../../store/useStore";
-import { refreshAccessToken } from "../../../../../apis/chat.api"
-import { url } from '../../../../../apis/socket';
+import { useDelegateContact, useDomain, useDomainImg, useToken, useUser } from "../../../../store/useStore";
+import { refreshAccessToken } from "../../../../apis/chat.api"
+import { CHAT_URL } from '../../../../apis/chat.api';
+import { useRealm } from '@realm/react';
 import showSnackBar from '../../../../../utils/snackBar';
 import BottomSheetForImg from '../BottomSheetForImg';
 import SectorData from '../../../../components/SectorData';
+import { BSON } from 'realm';
 
 const emailRegex = /^(?=.{1,256}$)(?=.{1,64}@.{1,255}$)(?=[^@]+@[^@]+\.[a-zA-Z]{2,63}$)^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
 
 export default function AddDomain({ navigation }) {
+    const realm = useRealm()
     const bottomSheetRef = useRef(null);
     const indexRef = useRef(null)
-    const { setDomains, setCurrDomainId } = useDomain()
+    const { setCurrDomainId } = useDomain()
     const { imageUri, setImageUri } = useDomainImg()
     const { accessToken } = useToken()
     const { user } = useUser()
@@ -64,7 +67,7 @@ export default function AddDomain({ navigation }) {
                 name: domainName + "-" + imageUri.fileName
             })
         }
-        const httpCall = await fetch(`${url}/chat/domain`, {
+        const httpCall = await fetch(`${CHAT_URL}/domain`, {
             headers: {
                 Authorization: "Bearer " + accessToken,
             },
@@ -80,8 +83,13 @@ export default function AddDomain({ navigation }) {
         } else if (res.success === false) {
             showSnackBar(res.message)
         } else if (res.success === true) {
-            setDomains(prev => [res.data, ...prev])
-            setCurrDomainId(res.data._id)
+            console.log(JSON.stringify(res.data, null, 2))
+            realm.write(() => {
+                realm.create("Data", { id: new BSON.ObjectId(), ...res.data })
+                realm.create("Sector", res.sector)
+                realm.create("Domain", res.domain)
+            })
+            setCurrDomainId(res.domain._id)
             setDelegates([{ id: 1, email: "", res: "" }])
             setSectorName("")
             setDomainName("")

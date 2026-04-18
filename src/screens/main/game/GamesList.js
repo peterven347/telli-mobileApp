@@ -1,7 +1,7 @@
 import React from "react"
 import { FlatList, ImageBackground, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import Ion from 'react-native-vector-icons/Ionicons';
-import { url } from "../../../../apis/socket";
+import { url } from "../../../apis/socket";
 
 const RenderItem = ({ game, navigation }) => {
     return (

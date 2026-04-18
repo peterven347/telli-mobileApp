@@ -3,9 +3,8 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import { Animated, Easing, ActivityIndicator, Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, Image, ScrollView, Pressable } from 'react-native';
 import { RadioButton } from "react-native-paper";
-import { launchImageLibrary } from 'react-native-image-picker';
-import { useDomain, useToken } from '../../../../store/useStore';
-import { refreshAccessToken, url } from '../../../../apis/chat.api';
+import { useDomain, useToken } from '../../../store/useStore';
+import { refreshAccessToken, url } from '../../../apis/chat.api';
 import showSnackBar from '../../../../utils/snackBar';
 import SnackBarView from '../../../components/SnackBarView';
 
@@ -27,7 +26,7 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 		outputRange: ['0deg', '360deg'],
 	});
 
-	const changeImage = async (i) => {
+	const uploadImage = async (i) => {
 		const formData = new FormData()
 		if (!i) {
 			return
@@ -49,7 +48,7 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 			if (res.exp) {
 				let accessToken_ = await refreshAccessToken()
 				if (accessToken_) {
-					changeImage()
+					uploadImage()
 				}
 			} else if (res.success === false) {
 				showSnackBar(res.message)
@@ -70,13 +69,14 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 		}
 	}
 
-	const handleImagePick = () => {
-		launchImageLibrary({ mediaType: 'photo', quality: 0.5 }, (response) => { ////////////////////////////////////////
-			if (response.assets && response.assets.length > 0) {
-				setImage(response.assets[0]);
-				changeImage(response.assets[0])
-			}
+	const handleImagePick = async() => {
+		const file = await pick({
+			mode: "import",
+			allowMultiSelection: false,
+			type: [types.images]
 		})
+		setImage({ name: file[0].name, type: file[0].type, uri: file[0].uri })
+		uploadImage({ name: file[0].name, type: file[0].type, uri: file[0].uri })
 	}
 
 	const resetLink = async () => {
@@ -222,11 +222,11 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 			<ScrollView showsVerticalScrollIndicator={false} style={styles.modalContainer}>
 				<Text style={styles.modalText}>{currDomain?.domain}</Text>
 				<TouchableOpacity activeOpacity={0.7} style={styles.imgView} onPress={handleImagePick}>
-					<Image source={{ uri: image.uri ? image.uri : `${url}/img-file/domainImg/${currDomain?.logo}` }} style={styles.imagePreview} />
+					<Image source={{ uri: image.uri ? image.uri : `${url}/img-file/domainImg/${currDomain?.img}` }} style={styles.imagePreview} />
 				</TouchableOpacity>
 
 				<View style={styles.copy}>
-					<TouchableOpacity style={{flexDirection: "row", columnGap: 6, marginBottom: 4}} onPress={() => {showSnackBar("link copied!")}}>
+					<TouchableOpacity style={{ flexDirection: "row", columnGap: 6, marginBottom: 4 }} onPress={() => { showSnackBar("link copied!") }}>
 						<Text style={{ color: "#66bd", fontWeight: 500 }}>rp://fghjlkjhgfdsdfghjkiuytrty</Text>
 						<Mci name="content-copy" color="#ccc" size={16} />
 					</TouchableOpacity>

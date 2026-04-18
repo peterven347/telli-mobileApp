@@ -9,7 +9,7 @@ const ListScreen = ({ navigation }) => {
       navigation.navigate('SharedTransition', {
         item: {
           mediaUrl: 'https://placekitten.com/300/300',
-          mediaSpecs: { width, height, pageX, pageY, borderRadius: 20 },
+          mediaSpecs: { width, height, pageX, pageY, borderRadius: 20   },
         },
       });
     });

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Dimensions, View, Text, Image, StyleSheet, TouchableOpacity } from 'react-native';
 import { RTCView } from 'react-native-webrtc';
-import { url } from "../../../../apis/socket"
+import { url } from "../../../apis/socket"
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import Mi from "react-native-vector-icons/MaterialIcons"
 import Ion from "react-native-vector-icons/Ionicons"
@@ -48,10 +48,10 @@ function InCallView({ streams, setStreams, hangUp, toggleAudio, toggleVideo, swi
     const startX = useSharedValue(0);
     const startY = useSharedValue(0);
 
-    const MIN_X = 40;
-    const MIN_Y = 100;
-    const MAX_X = width - 160 - 40;
-    const MAX_Y = height - 210 - 100;
+    const MIN_X = 10;
+    const MIN_Y = 10;
+    const MAX_X = width - 170;
+    const MAX_Y = height - 364;
 
     const panGesture = Gesture.Pan()
         .onBegin(() => {
@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
         columnGap: 20,
         position: "absolute",
         zIndex: 1,
-        bottom: 50,
+        bottom: 26,
         alignSelf: "center",
         backgroundColor: "#ddd3",
         borderRadius: 14,

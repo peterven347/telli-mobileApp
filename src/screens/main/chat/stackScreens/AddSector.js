@@ -1,16 +1,17 @@
 import React, { useState } from "react"
 import { View } from "react-native"
 import { RadioButton } from "react-native-paper"
-import { useDelegateContact, useDomain, useToken, useUser } from "../../../../../store/useStore"
-import { refreshAccessToken, url } from "../../../../../apis/chat.api"
+import { useDelegateContact, useToken, useUser } from "../../../../store/useStore"
+import { refreshAccessToken, CHAT_URL } from "../../../../apis/chat.api"
+import { useRealm } from "@realm/react"
 import showSnackBar from "../../../../../utils/snackBar";
 import SectorData from '../../../../components/SectorData';
 
 const emailRegex = /^(?=.{1,256}$)(?=.{1,64}@.{1,255}$)(?=[^@]+@[^@]+\.[a-zA-Z]{2,63}$)^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
 
 export default function AddSector({ navigation, route }) {
+    const realm = useRealm()
     const { selected } = useDelegateContact()
-    const { setDomains } = useDomain()
     const { user } = useUser()
     const [sectorName, setSectorName] = useState("")
     const [checked, setChecked] = useState("public")
@@ -24,7 +25,7 @@ export default function AddSector({ navigation, route }) {
             [...new Set(delegates.map(i => i.email).filter(email => email && email !== user.email && emailRegex.test(email)))].join(",")
             + "," + [...new Set(selected.map(i => i.phoneNumbers).flat())].join(","))
         let accessToken = useToken.getState().accessToken
-        const httpCall = await fetch(`${url}/sector/${route.params._id}`, {
+        const httpCall = await fetch(`${CHAT_URL}/sector/${route.params._id}`, {
             headers: {
                 Authorization: "Bearer " + accessToken,
             },
@@ -45,15 +46,10 @@ export default function AddSector({ navigation, route }) {
             showSnackBar(res.message)
         } else if (res.success === true) {
             showSnackBar("success")
-            setDomains(prev =>
-                prev.map(d => {
-                    if (d._id !== res.data.domain_id) return d
-                    return {
-                        ...d,
-                        sectors: [...d.sectors, {...res.data, data:[], time: Date.now()}]
-                    }
-                })
-            )
+            realm.write(() => {
+                realm.create("Data", { id: new BSON.ObjectId(), ...res.data })
+                realm.create("Sector", res.sector )
+            })
             navigation.navigate("main")
             setSectorName("")
         }

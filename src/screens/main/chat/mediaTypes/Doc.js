@@ -58,7 +58,7 @@ export default function Doc({ isMine, item, icon, bgColor, handlePress, handleLo
             </View>
             <View style={{ position: "relative", top: 4, justifyContent: "space-between", flexDirection: "row", marginTop: 4 }}>
                 <Text style={[{ fontWeight: 500, fontSize: 9 }]}>{formatFileSize(item.size)}</Text>
-                <Text style={[styles.timestamp, { color: item.read ? "rgba(31, 138, 239, 1)" : item._id ? "#111" : "#999" }]}>
+                <Text style={[styles.timestamp, { color: item._id ? "#111" : "#999" }]}>
                     {new Date(item.createdAt || item.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </Text>
             </View>

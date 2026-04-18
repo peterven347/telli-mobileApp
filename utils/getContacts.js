@@ -1,10 +1,10 @@
 import React from 'react';
 import Contacts from 'react-native-contacts';
-import CryptoJS from "crypto-js";
-import { useDelegateContact } from '../store/useStore';
+import { createHash } from 'react-native-quick-crypto';
+import { useDelegateContact } from '../src/store/useStore';
 
-const refreshContactDomain = async () => {
-    console.log("refreshing contact domain")
+const refreshContacts = async () => {
+    //
 }
 
 const getContacts = async () => {
@@ -24,9 +24,9 @@ const getContacts = async () => {
             }
             Object.keys(temp).length > 0 && temp_list.push(temp)
         })
-        const _hash = CryptoJS.MD5(JSON.stringify(temp_list)).toString()
+        const _hash = createHash("sha256").update(JSON.stringify(temp_list)).digest('hex')
         if (contactHash !== _hash) {
-            refreshContactDomain()
+            refreshContacts()
         }
         setContactList(temp_list)
         setContactHash(_hash)

@@ -3,21 +3,24 @@ import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 
 import { Dimensions, FlatList, I18nManager, Image, Keyboard, RefreshControl, Text, ScrollView, StyleSheet, View, Pressable, TouchableOpacity } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Avatar, Portal, Searchbar, Tooltip } from "react-native-paper";
-import { useDomain, useToken } from "../../../../../store/useStore";
-import { initSocket } from "../../../../../apis/chat.api";
-import { url } from "../../../../../apis/socket";
+import { useChatBoxSectorId, useDomain, useToken } from "../../../../store/useStore";
+import { initSocket } from "../../../../apis/chat.api";
+import { url } from "../../../../apis/socket";
+import { useQuery } from '@realm/react';
 import Mci from "react-native-vector-icons/MaterialCommunityIcons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import showSnackBar from "../../../../../utils/snackBar";
 import Oct from "react-native-vector-icons/Octicons"
-
 
 const { width, height } = Dimensions.get("screen");
 const initialWidth = 75
 const snapPoints = [initialWidth, width - 60];
 
 export default function ResizableComponent({ navigation }) {
-    const { domains, currDomainId, setCurrDomainId, setDomains } = useDomain()
+    const domainDB = useQuery("Domain");
+    const domains = [...domainDB];
+    const { currDomainId, setCurrDomainId, setDomains } = useDomain()
+    const { setChatBoxSectorId } = useChatBoxSectorId()
     const { accessToken } = useToken()
     const [searchQuery, setSearchQuery] = useState("");
     const [searchRes, setSearchRes] = useState([])
@@ -26,7 +29,7 @@ export default function ResizableComponent({ navigation }) {
     const matchCheck = searchQuery.toUpperCase();
     const componentWidth = useSharedValue(initialWidth);
     const scale = useSharedValue(1);
-    const dd = matchCheck == "" ? domains : domains?.filter(i => i.domain?.toUpperCase().substr(i.domain.toUpperCase().indexOf(matchCheck), matchCheck.length) == matchCheck)
+    const dd = matchCheck == "" ? domains : domains?.filter(i => i.name?.toUpperCase().substr(i.name.toUpperCase().indexOf(matchCheck), matchCheck.length) == matchCheck)
     const textBar = useRef(null)
 
     const getClosestSnapPoint = (currentWidth) => {
@@ -55,7 +58,7 @@ export default function ResizableComponent({ navigation }) {
         .onUpdate((event) => {
             const translationX = I18nManager.isRTL ? -event.translationX : event.translationX;
             componentWidth.value = Math.max(translationX + initialWidth, initialWidth);
-            scale.value = withSpring(componentWidth.value <= initialWidth ? 1 : componentWidth.value < width / 2 ? 1 : Math.min(1.2, scale.value + 0.04));
+            // scale.value = withSpring(componentWidth.value <= initialWidth ? 1 : componentWidth.value < width / 2 ? 1 : Math.min(1.2, scale.value + 0.04));
             runOnJS(setNumberOfLines)(componentWidth.value <= initialWidth ? 1 : componentWidth.value <= initialWidth * 2 ? numberOfLines + 1 : null);  //check
             runOnJS(setClearIcon)(componentWidth.value <= initialWidth * 2 ? false : true);
         })
@@ -81,7 +84,7 @@ export default function ResizableComponent({ navigation }) {
 
     const [debounceTimer, setDebounceTimer] = useState(null);
     const webSearch = async () => {
-        const httpCall = await fetch(`${url}/sector?q=${searchQuery}`, {
+        const httpCall = await fetch(`${url}/chat/sector?q=${searchQuery}`, {
             headers: {
                 Authorization: "Bearer " + accessToken,
             }
@@ -97,7 +100,7 @@ export default function ResizableComponent({ navigation }) {
     }
 
     const addSectorDomain = async (sector) => {
-        const httpCall = await fetch(`${url}/domain/${sector._id}`, {
+        const httpCall = await fetch(`${url}/chat/domain/${sector._id}`, {
             headers: {
                 Authorization: "Bearer " + accessToken,
             }
@@ -195,8 +198,8 @@ export default function ResizableComponent({ navigation }) {
                     dd?.length >= 1 && dd.sort((a, b) => {
                         const query = searchQuery?.trim().toLowerCase();
                         if (query) {
-                            const aVal = a.domain.toLowerCase();
-                            const bVal = b.domain.toLowerCase();
+                            const aVal = a.name.toLowerCase();
+                            const bVal = b.name.toLowerCase();
                             const aIndex = aVal.indexOf(query);
                             const bIndex = bVal.indexOf(query);
                             if (aIndex === -1 && bIndex === -1) return 0;
@@ -211,32 +214,33 @@ export default function ResizableComponent({ navigation }) {
                         return new Date(b.time || b.updatedAt) - new Date(a.time || a.updatedAt);
                     }).concat([{ id: 1 }, { id: 2 }, { id: 3 }])?.map((i, index) => {
                         return (
-                            <Animated.View key={i._id || i.id} style={[{ alignItems: "center", maxWidth: 46 }, avatarStyle]}>
+                            <Animated.View key={i._id || i.id} style={[{ alignItems: "center", maxWidth: 46}, avatarStyle]}>
                                 {i.pinned && <Mci name="pin" color="#fffe" size={16} style={{ zIndex: 2, position: "absolute", top: 2, left: 38 }} />}
                                 {i._id ?
                                     <Tooltip title={
-                                        i.domain
+                                        i.name
                                         // `${i.sectors?.length}sectors ${i.sectors?.reduce?.((acc, i) => {
                                         //     return (acc + i.data?.length)
                                         // }, 0)}issues`
                                     }>
                                         <Image
                                             style={styles.avatarImg}
-                                            source={{ uri: `${url}/files/domainLogo/${i.logo}`, headers: { Authorization: "Bearer " + accessToken } }}
+                                            source={{ uri: `${url}/chat/domain_img/${i.img || "domainImg.jpg"}`, headers: { Authorization: "Bearer " + accessToken } }}
                                             onPress={() => {
-                                                if (currDomainId !== i._id) { //prevents unnecessary rerendering
-                                                    setCurrDomainId(i._id); saveCurrDomain(i._id); dismissKeyboard();
-                                                    componentWidth.value !== initialWidth && (componentWidth.value = initialWidth); setSearchQuery("")
-                                                } else {
-                                                    dismissKeyboard(); componentWidth.value !== initialWidth && (componentWidth.value = initialWidth); setSearchQuery("")
+                                                if (currDomainId !== i._id) {
+                                                    setCurrDomainId(i._id); saveCurrDomain(i._id);
                                                 }
+                                                setChatBoxSectorId("")
+                                                dismissKeyboard();
+                                                componentWidth.value !== initialWidth && (componentWidth.value = initialWidth);
+                                                searchQuery && setSearchQuery("")
                                             }}
                                         />
                                     </Tooltip>
                                     : <View style={{ width: 46 }} />
                                 }
-                                <Text numberOfLines={numberOfLines} ellipsizeMode="tail" style={{ fontSize: 10, fontWeight: 600, textAlign: "center", color: "#fff" }}>{i.domain?.replaceAll(" ", "\n")}</Text>
-                                <Oct name="dot-fill" size={7} color={i?._id === currDomainId ? "#fff" : "#449"} style={{ marginBottom: 2 }} />
+                                <Text numberOfLines={numberOfLines} ellipsizeMode="tail" style={{ fontSize: 10, fontWeight: 600, textAlign: "center", color: "#fff" }}>{i.name?.replaceAll(" ", "\n")}</Text>
+                                <Oct name="dot-fill" size={7} color={i?._id === currDomainId ? "#fff" : "#449"} />
                             </Animated.View>
                         );
                     })
@@ -247,7 +251,7 @@ export default function ResizableComponent({ navigation }) {
                         <TouchableOpacity key={i._id || i.id} style={{ alignItems: "center", maxWidth: 46 }} onPress={() => { joinSector(i) }}>
                             {i._id ?
                                 <Avatar.Image
-                                    source={{ uri: `${url}/files/domainLogo/${i.logo}`, headers: { Authorization: "Bearer " + accessToken } }}
+                                    source={{ uri: `${url}/chat/domain_img/${i.img || "domainImg.jpg"}`, headers: { Authorization: "Bearer " + accessToken } }}
                                     size={46}
                                 />
                                 : <View style={{ width: 46 }} />
@@ -272,7 +276,7 @@ const styles = StyleSheet.create({
         width: 46,
         height: 46,
         borderRadius: 23,
-        backgroundColor: "#eee"
+        // backgroundColor: "#eee"
     },
     domainView: {
         paddingBottom: 40,
@@ -282,7 +286,7 @@ const styles = StyleSheet.create({
         flexWrap: "wrap",
         numColumns: 4,
         columnGap: 46,
-        rowGap: 18,
+        rowGap: 8,
         justifyContent: "center",
     },
     edge: {
@@ -292,7 +296,7 @@ const styles = StyleSheet.create({
         justifyContent: "center",
     },
     resizableView: {
-        height: height,
+        height: "100%",
         backgroundColor: "#449",
         padding: 10,
         paddingStart: 7,

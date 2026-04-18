@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, StyleSheet, TextInput, TouchableOpacity, View } from "react-native";
+import { Keyboard, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { keepLocalCopy, pick, types } from '@react-native-documents/picker'
 import Mci from "react-native-vector-icons/MaterialCommunityIcons";
 
-export default function ExpandableInput({ textInput, focusTextInput, setTextInput, setFiles, setCameraOn }) {
+export default function ExpandableInput({ ref, textInput, focusTextInput, setTextInput, setFiles, setCameraOn }) {
     const [expanded, setExpanded] = useState(false);
     const height = useSharedValue(0);
     const keyboardOffset = useSharedValue(0);
     const textInputFocus = useRef(null)
+    const [noOfFiles, setNoOfFiles] = useState(0);
 
     const toggleExpand = () => {
         const newExpanded = !expanded;
@@ -47,23 +48,22 @@ export default function ExpandableInput({ textInput, focusTextInput, setTextInpu
                 name: files[i].name,
                 size: files[i].size,
             }));
-            // console.log(files[0].uri)
-            // console.log(localCopies[0])
-            // console.log(localWithMetadata[0])
 
             setFiles(prev => {
                 const combined = [...prev, ...localWithMetadata];
                 const unique = Array.from(new Map(combined.map(f => [f.sourceUri, f])).values());
+                requestAnimationFrame(() => {
+                    ref.current?.scrollToEnd({ animated: true });
+                });
+                setNoOfFiles(unique.length)
                 return unique;
             });
-
         } catch (err) {
             console.log(err)
         }
     };
 
     useEffect(() => {
-        console.log(focusTextInput)
         setTimeout(() => {
             focusTextInput && textInputFocus.current?.focus()
         }, 1);
@@ -78,15 +78,15 @@ export default function ExpandableInput({ textInput, focusTextInput, setTextInpu
                     <Mci name="attachment" size={24} color="grey" onPress={() => { pickFiles("open", [types.allFiles]) }} />
                 </View>
             </Animated.View>
-
             <TouchableOpacity hitSlop={10} style={styles.mediaIcon} onPress={toggleExpand}>
                 <Mci name="dots-vertical-circle-outline" size={26} color="grey" />
             </TouchableOpacity>
 
             <TextInput
                 multiline
+                color="#222"
                 ref={textInputFocus}
-                placeholder="Type a message..."
+                placeholder={noOfFiles > 0 ? "add message" : "Type a message..."}
                 placeholderTextColor="#ccc"
                 value={textInput}
                 style={styles.input}

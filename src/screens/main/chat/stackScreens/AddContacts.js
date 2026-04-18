@@ -1,13 +1,14 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Dimensions, FlatList, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, TouchableOpacity, ScrollView, View, } from 'react-native';
 import { Avatar, Searchbar } from 'react-native-paper';
-import { useChatBoxSectorId, useDelegateContact, useDomain, useToken } from '../../../../../store/useStore';
-import { refreshAccessToken } from '../../../../../apis/chat.api';
-import { url } from '../../../../../apis/socket';
+import { useChatBoxSectorId, useDelegateContact, useDomain, useToken } from '../../../../store/useStore';
+import { refreshAccessToken } from '../../../../apis/chat.api';
+import { url } from '../../../../apis/socket';
 import { country_dial_codes } from '../../../../../utils/country-dial-codes';
 import getContacts from '../../../../../utils/getContacts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
+import { useQuery, useRealm } from '@realm/react';
 
 const { height } = Dimensions.get("window")
 
@@ -43,12 +44,12 @@ const RenderItem = memo((
         scrollRef,
         isChat,
         sectorsInContacts,
-        setDomains,
         selected,
         setSelected,
         setChatBoxSectorId,
         findContactByPhoneNumber
     }) => {
+    const realm = useRealm()
     const isSelected = useMemo(() => selected.some(i => i.recordID === item.recordID), [selected, item.recordID]);
 
     const createChat = async (phoneNumber) => {
@@ -64,14 +65,9 @@ const RenderItem = memo((
                 routes: [{ name: 'main', params: { openChatBox: true } }],
             });
         } else {
-            setDomains(prev =>
-                prev.map(d =>
-                    d._id === "ccccccc" ? {
-                        ...d,
-                        sectors: [...d.sectors, { _id: contact?._id, domain_id: "ccccccc", title: title, status: "private", logo: contact?.logo, data: [] }]
-                    }
-                        : d
-                ));
+            realm.write(() => {
+                realm.create("Sector", { _id: contact?._id, domain_id: "ccccccc", title: title, status: "private", img: contact?.img, publicKey: contact?.publicKey })
+            })
             navigation.reset({
                 index: 0,
                 routes: [{ name: 'main', params: { openChatBox: true } }],
@@ -119,14 +115,15 @@ const RenderItem = memo((
             {item.phoneNumbers.map(i =>
                 <TouchableOpacity activeOpacity={0.5} onPress={() => { isChat ? createChat(i) : selectContact(item, selected, setSelected, scrollRef) }} key={item.recordID} style={styles.contact}>
                     {
-                        cacheContact.find(j => j.number == i)?.logo ?
-                            <Avatar.Image size={42} source={{ uri: `${url}/files/domainLogo/${cacheContact.find(j => j.number == i).logo}` }} />
+                        cacheContact.find(j => j.number == i)?.img ?
+                            <Avatar.Image size={42} source={{ uri: `${url}/files/domainLogo/${cacheContact.find(j => j.number == i).img}` }} />
                             : <Avatar.Text size={42} color={isSelected ? "#4CAF50" : ""} label={item.displayName.slice(0, 1).toUpperCase()} />
 
                     }
                     <View>
                         <Text style={{ color: isSelected ? "#81C784" : "" }}>{item.displayName}</Text>
                         <Text style={{ color: isSelected ? "#81C784" : "" }}>{i}</Text>
+                        {/* <Text style={{ color: isSelected ? "#81C784" : "" }}>{JSON.stringify(item)}</Text> */}
                     </View>
                 </TouchableOpacity>
             )}
@@ -171,7 +168,7 @@ export default function AddContacts({ navigation, route }) {
     const scrollRef = useRef(null)
     const appState = useRef(AppState.currentState);
     const { accessToken } = useToken()
-    const { domains, setDomains } = useDomain()
+    const { setDomains } = useDomain()
     const { setChatBoxSectorId } = useChatBoxSectorId()
     const { contactHash, contactList, selected, setSelected } = useDelegateContact()
     const [searchQuery, setSearchQuery] = useState("")
@@ -180,9 +177,8 @@ export default function AddContacts({ navigation, route }) {
     const [completed, setCompleted] = useState(false)
     const matchCheck = searchQuery.toUpperCase();
 
-    const domain = domains.find(i => i._id === "ccccccc")
-    const sectorsInContacts = domain.sectors.map(i => i._id)
-    const verifyNumber = async () => {
+    const sectorsInContacts = useQuery("Sector").filtered("domain_id == $0", "ccccccc").map(i => i._id)
+    const verifyNumbers = async () => {
         const prevRaw = await AsyncStorage.getItem("valid-contact");
         setLoading(true)
         try {
@@ -198,12 +194,9 @@ export default function AddContacts({ navigation, route }) {
             })
             const res = await httpCall.json()
             if (res.exp) {
-                console.log("exp token")
                 let accessToken_ = await refreshAccessToken(url, accessToken)
                 if (accessToken_) {
-                    verifyNumber()
-                } else {
-                    console.log("repeat addcontacts")
+                    verifyNumbers()
                 }
             } else if (res.success === true) {
                 const prev = prevRaw ? JSON.parse(prevRaw) : [];
@@ -239,13 +232,11 @@ export default function AddContacts({ navigation, route }) {
                         ],
                     );
                 } else {
-                    console.log(1, "contact")
                     getContacts()
                 }
             }
-            // verifyNumber() ////////////////////
             if (contactHash !== "" && contactHash !== savedContactHash) {
-                verifyNumber()
+                verifyNumbers()
             } else {
                 setCompleted(true)
             }
@@ -253,7 +244,6 @@ export default function AddContacts({ navigation, route }) {
             console.log(err)
         }
     }
-
 
     const findContactByPhoneNumber = useMemo(() => {
         const cache = {}
@@ -317,7 +307,7 @@ export default function AddContacts({ navigation, route }) {
             <ListHeaderComponentx selected={selected} setSelected={setSelected} scrollRef={scrollRef} />
             <FlatList
                 // removeClippedSubviews={false}// remove
-                // extraData={cacheContact}
+                extraData={cacheContact}
                 data={
                     matchCheck == "" ?
                         contactList.filter(i => i.phoneNumbers.some(j => cacheContact?.some(k => k.number === j))).sort((a, b) => a.displayName.localeCompare(b.displayName))

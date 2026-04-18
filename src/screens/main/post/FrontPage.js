@@ -4,10 +4,11 @@ import { Easing } from 'react-native-reanimated';
 import BottomSheet, { BottomSheetBackdrop, BottomSheetView } from '@gorhom/bottom-sheet';
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import Mi from "react-native-vector-icons/MaterialIcons"
-import { useInfiniteScroll } from "../../../../apis/post.api";
-import { url } from '../../../../apis/socket';
+import { useInfiniteScroll } from "../../../apis/post.api";
+// import { url } from '../../../apis/socket';
 const { width } = Dimensions.get("window")
-import { dateFormatter } from '../../../../utils/dateFormatter';
+import { dateFormatter } from '../../../../utils/sectionDate';
+const url = "http://10.227.8.133:3000" + "post/post"
 
 const MemoizedImage = memo(({ uri, index, len }) => {
 	// const { accessToken } = useToken()
@@ -51,7 +52,7 @@ const RenderItem = ({ item, index, navigation, handlePress }) => {
 		<View style={styles.renderItem}>
 			<View style={styles.reelHeader}>
 				<TouchableOpacity activeOpacity={0.7} onPress={() => { navigation.navigate("profile", { _id: 1, userName: item._id }) }} >
-					<Image source={{ uri: `${url}/files/domainLogo/${item.creator?.logo}` }} style={styles.profileImg} />
+					<Image source={{ uri: `${url}/files/domainLogo/${item.creator?.img}` }} style={styles.profileImg} />
 				</TouchableOpacity>
 				<View style={styles.userNameView}>
 					<Text style={styles.userName}>{item.creator?.first_name}</Text>
@@ -199,7 +200,6 @@ export default function FrontPage({ navigation }) {
 		), []);
 
 	useEffect(() => {
-		console.log(data)
 		const backAction = () => {
 			if (indexRef.current == 1) {
 				bottomSheetRef.current?.close();

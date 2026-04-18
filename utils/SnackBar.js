@@ -1,5 +1,5 @@
 import React from "react"
-import { useSnackBar } from "../store/useStore"
+import { useSnackBar } from "../src/store/useStore"
 const showSnackBar = (text) => {
     const {setSnackBar} = useSnackBar.getState()
     setSnackBar({ visible: true, text: text })

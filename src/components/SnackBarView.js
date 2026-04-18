@@ -1,6 +1,6 @@
 import React, { useEffect } from "react"
 import { Animated, StyleSheet, Text, useAnimatedValue } from "react-native"
-import { useSnackBar } from "../../store/useStore"
+import { useSnackBar } from "../store/useStore"
 
 export default function SnackBarView() {
     const { snackBar } = useSnackBar()

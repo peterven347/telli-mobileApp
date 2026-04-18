@@ -2,10 +2,10 @@ import React, { useState, useMemo } from "react"
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import Fa5 from "react-native-vector-icons/FontAwesome5"
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
-import { useDelegateContact, useDomain, useToken } from "../../../../../store/useStore"
+import { useDelegateContact, useDomain, useToken } from "../../../../store/useStore"
 import { country_dial_codes } from "../../../../../utils/country-dial-codes"
 import Overlay from "../../../../components/Overlay"
-import { refreshAccessToken, url } from "../../../../../apis/chat.api"
+import { refreshAccessToken, url } from "../../../../apis/chat.api"
 import showSnackBar from "../../../../../utils/snackBar"
 
 import { Divider } from "react-native-paper"
@@ -115,7 +115,6 @@ export default function EditsectorModal({ navigation, route }) {
 
     return (
         <Modal
-            animationType="slide"
             onRequestClose={() => { navigation.goBack() }}
         >
             {loading && <Overlay />}

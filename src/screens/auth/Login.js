@@ -3,10 +3,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState } from "react"
 import { getApp } from '@react-native-firebase/app';
 import { getMessaging, getToken } from '@react-native-firebase/messaging';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native"
+import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { TextInput } from "react-native-paper"
-import { initSocket, url } from "../../../apis/socket";
-import { useUser, useToken, useDomain } from "../../../store/useStore";
+import { initSocket, url } from "../../apis/socket";
+import { useUser, useToken, useDomain } from "../../store/useStore";
 
 export default function Login({ navigation }) {
     const messaging = getMessaging(getApp())
@@ -15,7 +15,7 @@ export default function Login({ navigation }) {
     const { setAccessToken } = useToken()
     const [message, setMessage] = useState(" ")
     const [email, setEmail] = useState("petervenwest1@gmail.com")
-    const [password, setPassword] = useState("12345")
+    const [password, setPassword] = useState("123456")
     const [passwordVisible, setPasswordVisible] = useState(false)
     const [btnActive, setBtnActive] = useState(true)
 
@@ -41,8 +41,11 @@ export default function Login({ navigation }) {
         setMessage("")
         // setBtnActive(false)
         try {
-            // const fcmToken = await getToken(messaging)
-            // console.log(fcmToken)
+            const fcmToken = await getToken(messaging)
+            if(!fcmToken) {
+                Alert.alert("non token")
+                return
+            }
             const val = await fetch(`${url}/user/login`, {
                 method: "POST",
                 headers: {
@@ -51,7 +54,7 @@ export default function Login({ navigation }) {
                 body: JSON.stringify({
                     email: email,
                     password: password,
-                    fcmToken: "fcmToken"
+                    fcmToken: fcmToken
                 })
             })
             const res = await val.json()
@@ -61,20 +64,18 @@ export default function Login({ navigation }) {
             } else if (res.success === true) {
                 await setAccessToken(res.accessToken)
                 async function connectSocket() {
-                    const socket = await initSocket(res.accessToken);
-                    // if (!socket.connected) {
-                    console.log("sc not connected on login")
+                    const socket = await initSocket();
                     socket.connect()
-                    // }
                 }
                 connectSocket()
                 setUser(res.user)
-                getDomain()
+                // getDomain()
                 await Keychain.setGenericPassword("refreshToken", res.refreshToken, { service: "refreshToken" });
             }
         } catch (err) {
             console.log(err)
             setMessage(err.message)
+        } finally {
             setBtnActive(true)
         }
     }
