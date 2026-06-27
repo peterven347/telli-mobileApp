@@ -124,7 +124,6 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
-    // implementation('com.google.firebase:firebase-messaging:20.0.0')
     implementation "com.google.firebase:firebase-messaging:23.4.1"
     // implementation 'com.github.NodeMedia:NodeMediaClient-Android:4.0.11'
     implementation "com.github.pedroSG94.RootEncoder:library:2.6.6"

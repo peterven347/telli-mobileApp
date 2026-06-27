@@ -1,17 +1,17 @@
-import React, { useEffect, useState } from "react"
-import { Dimensions, Image, Pressable, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native"
-import Mci from "react-native-vector-icons/MaterialCommunityIcons"
+import React, { useState } from "react"
+import { Image, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native"
 import { TabBar, TabView } from "react-native-tab-view";
-// import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
+import Mci from "react-native-vector-icons/MaterialCommunityIcons"
+import { url } from "../../../apis/socket";
+import FlatListandBottomSheet from "./FlatListandBottomSheet";
+const POST_URL = url + "/post"
 
-// const Tab = createMaterialTopTabNavigator();
-
-const A = () => {
+const Post = ({ navigation, route, userId }) => {
     return (
-        <Text>dfgg</Text>
+        <FlatListandBottomSheet navigation={navigation} route={route} userId={userId} />
     )
 }
-const B = () => {
+const Highlight = () => {
     return (
         <Text>dfgdfghj</Text>
     )
@@ -27,28 +27,23 @@ const renderTabBar = props => (
         indicatorStyle={{ backgroundColor: "#66b" }}
         style={{ backgroundColor: "#fff" }}
         tabStyle={{ paddingBottom: 0 }}
-    // renderTabBarItem={({ route, focused, onPress }) => (
-    //     <Pressable key={route.key} style={[styles.renderTabBarItem, {width: props.layout.width / 2}]} onPress={onPress}>
-    //         <Text style={{ color: "#222" }}>{route.title}</Text>
-    //     </Pressable>
-    // )}
     />
 );
 
-function Tab() {
+function Tab({ navigation, route,  userId }) {
     const layout = useWindowDimensions();
     const [index, setIndex] = useState(0);
     const routes = [
-        { key: "second", title: "Posts" },
-        { key: "first", title: "Highligh" },
+        { key: "post", title: "Posts" },
+        { key: "highlight", title: "Highlights" },
     ];
 
     const renderScene = ({ route }) => {
         switch (route.key) {
-            case "first":
-                return <A />;
-            case "second":
-                return <B />;
+            case "post":
+                return <Post navigation={navigation} route={route} userId={userId} />;
+            case "highlight":
+                return <Highlight navigation={navigation} />;
             default:
                 return null;
         }
@@ -65,59 +60,44 @@ function Tab() {
     );
 }
 
-
 export default function Profile({ navigation, route }) {
-    const { _id, userName, title, routeName } = route.params
+    const { userId, userName } = route.params
+    const user = {
+        backdrop: "https://engage2.mtn.ng/resize/150/asset/205800445541/image/craft.webp",
+        profileImg: "https://engage2.mtn.ng/resize/150/asset/205800445541/image/bridgeconstructor.webp",
+        bio: `a powerful and flexible low-level interface for streaming arbitrary application data between two peers, all in real time`,
+        followers: 9,
+        posts: 5
+    }
     return (
         <>
             <TouchableOpacity onPress={() => { navigation.reset({ index: 0, routes: [{ name: "frontPage" }] }) }} style={styles.backBtn}>
                 <Mci name="arrow-left-thin" size={32} margin="auto" color="#fff" />
             </TouchableOpacity>
-            <Image source={require("../../../assets/images/rrrrr.jpg")} style={styles.backdrop} />
+            <Image source={{ uri: `${POST_URL}/sector_img/${userId}.jpg`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.backdrop} />
             <View style={styles.profileImgView}>
-                <Image source={require("../../../assets/images/rrrrr.jpg")} style={styles.profileImg} />
+                <Image source={{ uri: `${POST_URL}/sector_img/${userId}.jpg`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.profileImg} />
             </View>
-            <Text style={styles.userName}>{userName ?? "..."}
-                {title && <Text style={{ fontWeight: 16 }}> ({title})</Text>}
-            </Text>
+            <Text style={styles.userName}>{userName}</Text>
             <View style={{ marginHorizontal: 8 }}>
-                <Text style={styles.bio}>a powerful and flexible low-level interface for streaming arbitrary application
-                    data between two peers, all in real time
-                </Text>
+                <Text style={styles.bio}>{user.bio}</Text>
                 <View style={{ width: "50%", flexDirection: "row", justifyContent: "space-between" }}>
-
                     <Text>
-                        <Text style={{ fontWeight: 600 }}>2k </Text>
+                        <Text style={{ fontWeight: 600 }}>{user.followers} </Text>
                         <Text>followers</Text>
                     </Text>
                     <Text>
-                        <Text style={{ fontWeight: 600 }}>2k </Text>
-                        <Text>followers</Text>
+                        <Text style={{ fontWeight: 600 }}>{user.posts} </Text>
+                        <Text>posts</Text>
                     </Text>
                 </View>
-                <View style={{ flexDirection: "row", justifyContent: "space-around", marginTop: 28, marginBottom: 8 }}>
+                {/* <View style={{ flexDirection: "row", justifyContent: "space-around", marginTop: 28, marginBottom: 8 }}>
                     <View style={styles.actions}></View>
                     <View style={styles.actions}></View>
                     <View style={styles.actions}></View>
-                </View>
+                </View> */}
             </View>
-            <Tab />
-            {/* <Tab.Navigator
-                screenOptions={{
-                    tabBarActiveTintColor: '#000',
-                    tabBarInactiveTintColor: '#888',
-                    tabBarIndicatorStyle: { backgroundColor: '#66b' },
-                    tabBarStyle: { backgroundColor: '#fff' },
-                    tabBarLabelStyle: {
-                        fontWeight: 'bold',
-                        textTransform: 'none',
-                    },
-                    swipeEnabled: true, // set to false if you want to disable gestures
-                }}
-            >
-                <Tab.Screen name="Post" component={A} />
-                <Tab.Screen name="Highlights" component={B} />
-            </Tab.Navigator> */}
+            <Tab navigation={navigation} userId={userId} />
         </>
     )
 }
@@ -146,6 +126,14 @@ const styles = StyleSheet.create({
         borderRadius: 16,
         backgroundColor: "#eee6"
     },
+    footer: {
+        width: '100%',
+        paddingVertical: 12,
+        paddingHorizontal: 4,
+        flexDirection: "row",
+        alignSelf: "center",
+        justifyContent: "space-between"
+    },
     profileImg: {
         width: 80,
         height: 80,
@@ -160,11 +148,22 @@ const styles = StyleSheet.create({
         alignSelf: "center",
         marginTop: -41
     },
+    renderItem: {
+        marginHorizontal: 4,
+        marginBottom: 10,
+        borderRadius: 2,
+        backgroundColor: "#fff",
+    },
     renderTabBarItem: {
         flex: 1,
         margin: 1,
         alignItems: "center",
         paddingVertical: 6
+    },
+    tripleDots: {
+        fontSize: 26,
+        marginTop: -15,
+        color: "#333"
     },
     userName: {
         fontWeight: 600,

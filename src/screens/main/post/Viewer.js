@@ -8,31 +8,26 @@ import Animated, { useAnimatedKeyboard, useAnimatedStyle, useSharedValue } from 
 
 const { width } = Dimensions.get('window');
 
-function RenderItem({ data, handleTextLayout, toggleExpand}) {
+function RenderItem({ data, handleTextLayout, toggleExpand }) {
 	return (
-		<View style={{ marginHorizontal: 6, marginVertical: 8, backgroundColor: "", flexWrap: "wrap", }}>
+		<View style={{ marginHorizontal: 6, marginVertical: 8, flexWrap: "wrap" }}>
 			<View style={styles.renderItem}>
 				<Image
 					source={{ uri: "https://img-s-msn-com.akamaized.net/tenant/amp/entityid/BB1msFQx?w=0&h=0&q=60&m=6&f=jpg&u=t" }}
 					style={styles.avatar}
 				/>
 
-				<Text onTextLayout={(e) => handleTextLayout(data._id, e)} numberOfLines={data.expanded ? 0 : 4} style={styles.textWrapper}>
+				<Text onTextLayout={(e) => handleTextLayout(data._id, e)} style={styles.textWrapper}>
 					<Text style={styles.userName}>{data.userName}{"\n"}</Text>
 					<Text style={styles.comment}>{data.comment}</Text>
 				</Text>
 			</View>
-			{
-				data?.noOfLines > 3 &&
-				<Pressable hitSlop={12} style={styles.readMore} onPress={() => toggleExpand(data._id)}>
-					<Mi name="keyboard-arrow-down" size={22} color="#222" />
-				</Pressable>
-			}
 		</View>
 	)
 }
 
 export default function Viewer({ route, navigation }) {
+	const channel = route.params
 	const [textInput, setTextInput] = useState('');
 	const [isEnd, setIsEnd] = useState(false)
 	const flatListRef = useRef(null)
@@ -111,15 +106,37 @@ export default function Viewer({ route, navigation }) {
 	return (
 		<View style={{ flex: 1 }}>
 			<Video
-				source={{ uri: route.streamUrl }}
-				controls
-				resizeMode="contain"
-				style={{ height: "36%", zIndex: 1 }}
+				source={{ uri: channel.streamUrl }}
+				showNotificationControls={false}
+				resizeMode="cover"
+				style={{ flex: 1 }}
+				controls={true}
+				controlsStyles={{
+					hidePosition: false,
+					hidePlayPause: false,
+					hideForward: false,
+					hideRewind: false,
+					hideNext: false,
+					hidePrevious: false,
+					hideFullscreen: false,
+					hideSeekBar: false,
+					hideDuration: false,
+					hideNavigationBarOnFullScreenMode: true,
+					hideNotificationBarOnFullScreenMode: true,
+					hideSettingButton: true,
+					seekIncrementMS: 10000,
+					liveLabel: "AA"
+				}}
+				poster={{
+					source: { uri: channel.img },
+					resizeMode: "contain",
+				}}
 			/>
 			<Animated.View style={[styles.container, animatedStyle]}>
 				<FlatList
 					// keyExtractor={item => item._id}
 					ref={flatListRef}
+					showsVerticalScrollIndicator={false}
 					onMomentumScrollEnd={(event) => {
 						const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
 						const isEnd = contentOffset.y + layoutMeasurement.height >= contentSize.height
@@ -130,14 +147,14 @@ export default function Viewer({ route, navigation }) {
 				/>
 				<View style={styles.textBox} >
 					<TextInput placeholder="comment..." placeholderTextColor={"#bbb"} value={textInput} multiline style={styles.textInput} onChangeText={(e) => setTextInput(e)} />
-					<Mci name="send" size={28} color="#af7" marginBottom={4}/>
+					<Mci name="send" size={28} color="#af7" marginBottom={4} />
 				</View>
-				{!isEnd &&
-					<Pressable onPress={() => { flatListRef.current.scrollToEnd() }} style={styles.scrollHelper}>
-						<Mi name="keyboard-arrow-down" size={22} color="#fff" />
-					</Pressable>
-				}
 			</Animated.View>
+			{!isEnd &&
+				<Pressable onPress={() => { flatListRef.current.scrollToEnd({ animated: true }) }} style={styles.scrollHelper}>
+					<Mi name="keyboard-arrow-down" size={22} color="#fff" />
+				</Pressable>
+			}
 		</View>
 	);
 }
@@ -148,25 +165,18 @@ const styles = StyleSheet.create({
 		alignItems: "flex-start",
 	},
 	avatar: {
-		width: 36,
-		height: 36,
+		width: 35,
+		height: 35,
 		borderRadius: 50,
-		marginRight: 6,
+		marginRight: 8,
 	},
 	container: {
-		flex: 1,
-		width: "100&",
-		backgroundColor: '#fff',
-	},
-	readMore: {
-		width: 48,
-		borderRadius: 50,
-		alignItems: "flex-end",
+		height: "46%",
+		zIndex: 100,
 		position: "absolute",
-		right: -6,
-		bottom: -4,
-		marginEnd: 4,
-		backgroundColor: "#fff5"
+		bottom: 0,
+		width: "70%",
+		backgroundColor: 'transparent',
 	},
 	scrollHelper: {
 		width: 32,
@@ -174,12 +184,13 @@ const styles = StyleSheet.create({
 		borderRadius: "50%",
 		position: "absolute",
 		bottom: 100,
-		right: 7,
+		right: 10,
 		backgroundColor: "#00f6",
 		justifyContent: "center",
 		alignItems: "center"
 	},
 	textBox: {
+		width: width - 20,
 		marginHorizontal: 8,
 		marginBottom: 6,
 		marginTop: 4,
@@ -203,12 +214,12 @@ const styles = StyleSheet.create({
 	},
 	userName: {
 		fontWeight: "bold",
-		fontSize: 14,
-		color: "#117",
+		fontSize: 12,
+		color: "#66b",
 	},
 	comment: {
-		fontSize: 13,
-		color: "#333",
+		fontSize: 12,
+		color: "#fff",
 	},
 });
 

@@ -95,39 +95,37 @@ export default function SectorData({ private_, sectorName, setSectorName, delega
     };
 
     return (
-        <View style={{ flex: 1, backgroundColor: "#fff", paddingTop: 40, paddingBottom: 35 }}>
+        <View style={{ flex: 1, backgroundColor: "#fff", paddingTop: 40, paddingBottom: 65 }}>
+            {comp &&
+                <>
+                    <Text style={{ paddingStart: 25, color: "#444" }}>Add  sector</Text>
+                    <TextInput
+                        // label={`sectorName`}
+                        value={sectorName}
+                        textColor="#000b"
+                        placeholder="sector name"
+                        placeholderTextColor="#ccc"
+                        mode="outlined"
+                        maxLength={100}
+                        multiline={false}
+                        dense={true}
+                        returnKeyType='next'
+                        outlineStyle={{ borderWidth: 0, borderBottomWidth: 1 }}
+                        style={{ width: "90%", backgroundColor: "#fff", marginBottom: 12, marginStart: 22 }}
+                        onChangeText={setSectorName}
+                    />
+                </>
+            }
             <ScrollView
                 ref={scrollRef}
                 onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
                 keyboardShouldPersistTaps="always"
             >
-                {comp &&
+                {private_ && sectorName &&
                     <>
-                        <Text style={{ paddingStart: 25, color: "#444" }}>Add  sector</Text>
-                        <TextInput
-                            // label={`sectorName`}
-                            value={sectorName}
-                            textColor="#000b"
-                            placeholder="sector name"
-                            placeholderTextColor="#ccc"
-                            mode="outlined"
-                            maxLength={100}
-                            multiline={false}
-                            dense={true}
-                            returnKeyType='next'
-                            outlineStyle={{ borderWidth: 0, borderBottomWidth: 1 }}
-                            style={{ width: "90%", backgroundColor: "#fff", marginBottom: 12, marginStart: 22 }}
-                            onChangeText={setSectorName}
-                        />
-                    </>
-                }
-                { private_ && sectorName &&
-                    <>
-                        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6 }}>
-                            <Text style={{ paddingStart: 25, color: "#ccc" }}>add delgates (email/phone number)</Text>
-                            <Pressable onPress={() => navigation.navigate("addContacts")}>
-                                <Text style={{ backgroundColor: "#66b", borderRadius: 4, padding: 2, paddingHorizontal: 5, color: "#fff", marginStart: 16 }}>add from contacts</Text>
-                            </Pressable>
+                        <View style={{ width: "90%", flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                            <Text style={{ paddingStart: 25, color: "#ccc" }}>email or phone number</Text>
+                            <Text onPress={() => navigation.navigate("addContacts")} style={{ backgroundColor: "#66b", borderRadius: 4, padding: 2, paddingHorizontal: 5, color: "#fff", marginStart: 16 }}>add from contacts</Text>
                         </View>
 
                         {selected.map((i) => (
@@ -211,14 +209,14 @@ export default function SectorData({ private_, sectorName, setSectorName, delega
             )} */}
             {
                 loading ? <ActivityIndicator marginTop={20} size={20} /> :
-                <Button
-                loading={loading}
-                    mode='contained'
-                    style={{ width: "auto", alignSelf: "center", marginTop: 8 }}
-                    onPress={fn}
-                >
-                    DONE
-                </Button>
+                    <Button
+                        loading={loading}
+                        mode='contained'
+                        style={{ width: "auto", alignSelf: "center", marginTop: 8 }}
+                        onPress={fn}
+                    >
+                        DONE
+                    </Button>
             }
         </View>
     )

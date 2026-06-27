@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Alert, Modal, PermissionsAndroid, Platform, Text, View } from "react-native"
+import { Alert, Modal, PermissionsAndroid, Platform, View } from "react-native"
+import * as Keychain from 'react-native-keychain';
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import InCallManager from 'react-native-incall-manager';
 import RNFS from 'react-native-fs';
-import * as Keychain from 'react-native-keychain';
+import { BSON } from "realm";
 import { RealmProvider } from '@realm/react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { RTCPeerConnection, RTCIceCandidate, RTCSessionDescription, mediaDevices, MediaStream } from 'react-native-webrtc';
@@ -23,7 +24,8 @@ import ChatBox from "./chat/ChatBox"
 import DomainsList from "./chat/stackScreens/DomainsList"
 import DomainSectors from "./chat/stackScreens/DomainSectors"
 import PeerVideoCall from "./chat/PeerVideoCall"
-import { BSON } from "realm";
+import showSnackBar from "../../../utils/snackBar";
+
 const Stack = createNativeStackNavigator()
 
 const configuration = {
@@ -59,40 +61,41 @@ const midnightTimestamp = () => {
     return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
 }
 
-const getIssuesVoted = async () => {
-    const { setUser } = useUser.getState()
-    try {
-        let accessToken = useToken.getState().accessToken
-        const httpCall = await fetch(`${url}/user/issues-voted`, {
-            headers: {
-                Authorization: "Bearer " + accessToken,
-            }
-        })
-        const res = await httpCall.json()
-        if (res.exp) {
-            let accessToken_ = await refreshAccessToken()
-            if (accessToken_) {
-                getIssuesVoted()
-            }
-        } else if (res.success === true) {
-            setUser(prev => ({
-                ...prev,
-                issues_voted: res.data
-            }))
-        }
-    } catch (err) {
+// const getIssuesVoted = async () => {
+//     const { setUser } = useUser.getState()
+//     try {
+//         let accessToken = useToken.getState().accessToken
+//         const httpCall = await fetch(`${url}/user/issues-voted`, {
+//             headers: {
+//                 Authorization: "Bearer " + accessToken,
+//             }
+//         })
+//         const res = await httpCall.json()
+//         if (res.exp) {
+//             let accessToken_ = await refreshAccessToken()
+//             if (accessToken_) {
+//                 getIssuesVoted()
+//             }
+//         } else if (res.success === true) {
+//             setUser(prev => ({
+//                 ...prev,
+//                 issues_voted: res.data
+//             }))
+//         }
+//     } catch (err) {
 
-    }
-}
+//     }
+// }
 
 let delay = 125
 let totalTimeout = 0
-const syncUnsentMessages = async (notSent) => {
+const syncUnsentMessages = async (notSent, realm) => {
     for (let i of notSent) {
-        let timer;
+        const sector = realm.objectForPrimaryKey('Sector', i.sector_id)
         const timeout = totalTimeout
-        timer = setTimeout(() => {
-            emitMessage(i)
+        const publicKey = sector?.publicKey
+        setTimeout(() => {
+            emitMessage(i, publicKey)
         }, timeout);
         delay += 125;
         totalTimeout += delay
@@ -100,6 +103,7 @@ const syncUnsentMessages = async (notSent) => {
 }
 
 const addSectorDomain = async (sector, realm) => {
+    let accessToken = useToken.getState().accessToken
     const httpCall = await fetch(`${url}/domain/${sector._id}`, {
         headers: {
             Authorization: "Bearer " + accessToken,
@@ -127,13 +131,13 @@ function Main({ navigation, route, startCall }) {
     const [currAudioId, setCurrAudioId] = useState("")
     const [allSliders, setAllSliders] = useState({})
 
-    const seedDatabase = async (realm) => {
+    const seedDatabase = async () => {
         const initialized = realm.objectForPrimaryKey("Domain", "ccccccc");
         if (!initialized) {
             realm.write(() => {
-                realm.create("Data", { id: new BSON.ObjectId(), domain_id: "ccccccc", sector_id: "ai", creator_id: "user", createdAt: Date.now() });
-                realm.create("Sector", { _id: "ai", domain_id: "ccccccc", title: "AI", status: "private" });
-                realm.create("Domain", { _id: "ccccccc", name: "Contacts", pinned: true });
+                realm.create("Data", { id: new BSON.ObjectId(), domain_id: "ccccccc", sector_id: "bot", creator_id: "user", createdAt: Date.now() });
+                realm.create("Sector", { _id: "ai", domain_id: "ccccccc", title: "bot", status: "private" });
+                realm.create("Domain", { _id: "ccccccc", name: "DM", pinned: true });
             });
         }
     };
@@ -141,8 +145,11 @@ function Main({ navigation, route, startCall }) {
     useLayoutEffect(() => {
         if (route.params?.openChatBox === true) {
             setChatBoxVisible(true)
+            navigation.getParent()?.setOptions({
+                tabBarStyle: { display: 'none' },
+            });
         }
-    }, []);
+    }, [navigation, route.params?.openChatBox]);
 
     useEffect(() => {
         (async () => {
@@ -153,7 +160,8 @@ function Main({ navigation, route, startCall }) {
                 console.log("error on Main", err);
             }
         })();
-        seedDatabase(realm)
+        seedDatabase()
+        // seedDatabase(realm)
     }, [])
 
     return (
@@ -192,23 +200,12 @@ function Main({ navigation, route, startCall }) {
 
 function ChatScreenA({ navigation }) {
     const realm = useRealm()
-    const domains = useQuery("Domain")
     const sectorsInContacts = useQuery("Sector").filtered("domain_id == $0", "ccccccc");
     const data = useQuery("Data").filtered("_id == $0", null)
-    const { accessToken } = useToken()
     const { lastSectorMessageId, setLastSectorMessageId } = useLastMessageId()
-    const { setFetchedSectorIds } = useDomain()
     const { chatBoxSectorId } = useChatBoxSectorId()
     const { setServerTime } = useServerTime()
-    // const sectorsInContacts = useMemo(() => {
-    //     return domain?.sectors.map(s => s._id) || [];
-    // }, [domain]);
-    // const sectorsRef = useRef(sectorsInContacts);
-
-    // useEffect(() => {
-    //     sectorsRef.current = [...new Set(sectorsInContacts)];
-    // }, [sectorsInContacts]);
-    const [privateKey, setPrivateKey] = useState("");
+    let privateKey = "";
     const [localStream, setLocalStream] = useState(null);
     const [remoteStream, setRemoteStream] = useState(null);
     const [callModalVisible, setCallModalVisible] = useState(false)
@@ -252,7 +249,33 @@ function ChatScreenA({ navigation }) {
         });
 
         if (credentials) {
-            setPrivateKey(credentials.password);
+            privateKey = credentials.password;
+        }
+    };
+
+    const decrypt = async () => {
+        try {
+            const payload = JSON.parse(
+                Buffer.from(encryptedString, "base64").toString("utf8")
+            );
+
+            const { encryptedKey, iv, data } = payload;
+            const aesKey = privateDecrypt(
+                privateKey,
+                Buffer.from(encryptedKey, "base64")
+            );
+
+            const decipher = createDecipheriv(
+                "aes-256-cbc",
+                aesKey,
+                Buffer.from(iv, "base64")
+            );
+
+            let decrypted = decipher.update(data, "base64", "utf8");
+            decrypted += decipher.final("utf8");
+            return decrypted;
+        } catch (error) {
+            console.log("Decrypt error:", error);
         }
     };
 
@@ -430,10 +453,10 @@ function ChatScreenA({ navigation }) {
         setDidIoffer(true)
     };
 
-    async function downloadFile(url, name) {
+    async function downloadFile(downloadUrl, name) {
         const path = `${RNFS.DocumentDirectoryPath}/${name}`;
         const download = RNFS.downloadFile({
-            fromUrl: url,
+            fromUrl: downloadUrl,
             toFile: path,
             progress: ({ contentLength, bytesWritten }) => {
                 const percent = (bytesWritten / contentLength) * 100;
@@ -444,9 +467,9 @@ function ChatScreenA({ navigation }) {
         try {
             const result = await download.promise;
             if (result.statusCode === 200) {
-                const data = realm.objectForPrimaryKey("Data", data._id)
-                if (data) {
-                    data.uri = `file://${path}`
+                const msgData = realm.objectForPrimaryKey("Data", data._id)
+                if (msgData) {
+                    msgData.uri = `file://${path}`
                 }
             } else {
                 console.log(result)
@@ -467,42 +490,44 @@ function ChatScreenA({ navigation }) {
                 socket.connect()
             }
 
-            socket.on("connect", async (time) => {
-                Alert.alert(time.toString())
-                // setServerTime()
+            socket.on("connect", async () => {
                 console.log("socket connected")
                 console.log("lastSectorMessageId:", lastSectorMessageId)
                 socket.emit("missedMessages", lastSectorMessageId)
-                syncUnsentMessages(data)
+                syncUnsentMessages(data, realm)
             });
+            socket.on("time", async (time) => {
+                setServerTime(time?.toString())
+            })
 
             socket.on("ack-message", ({ _id, id }) => {
-                const data = realm.objectForPrimaryKey("Data", id)
-                if (data) {
+                const msg = realm.objectForPrimaryKey("Data", new BSON.ObjectId(id))
+                if (msg) {
                     realm.write(() => {
-                        data._id = _id
+                        msg._id = _id
                     })
                 }
             });
 
-            socket.on("direct-message", async (data) => {
-                const { streamKey, redisId, ...rest } = data
+            socket.on("direct-message", async (message) => {
+                const { streamKey, redisId, ...rest } = message
+                console.log(privateKey)
                 const decryptedBuffer = privateDecrypt({ key: privateKey }, rest.buf).toString()
                 const dataObj = JSON.parse(decryptedBuffer)
-                console.log(dataObj)
+                console.log(decryptedBuffer, 111, typeof decryptedBuffer)
+                console.log(decrypt(rest.buf), 222, typeof decrypt(rest.buf))
                 if (dataObj.uri) {
-                    downloadFile(`${url}/chat/${dataObj.name}`, data.name)
+                    downloadFile(`${url}/chat/${dataObj.name}`, message.name)
                 }
-                if (!sectorsInContacts.some(s => s._id === data.creator_id)) {
-                    // if (domainId === "ccccccc" && !(sectorsRef.current).includes(data.creator_id)) {
-                    createChat(data.creator_number, { ...dataObj, sector_id: data.creator_id })
+                if (!sectorsInContacts.some(s => s._id === message.creator_id)) {
+                    createChat(message.creator_number, { ...dataObj, sector_id: message.creator_id })
                 } else {
                     realm.write(() => {
                         const sector = realm.objectForPrimaryKey("Sector", dataObj.sector_id);
                         if (!isSameDay(sector.time)) {
                             realm.create("Data", { id: new BSON.ObjectId(), domain_id: dataObj.domainId, sector_id: chatBoxSectorId, creator_id: "user", createdAt: midnightTimestamp(), dateInfo: "true" })
                         }
-                        realm.create("Data", { _id: data._id, ...dataObj, }) // time: Date.now()
+                        realm.create("Data", { _id: message._id, ...dataObj, }) // time: Date.now()
                         if (sector) {
                             sector.time = rest.time
                             sector.unread = chatBoxSectorId === sector._id ? sector?.unread ?? 0 : (sector?.unread ?? 0) + 1
@@ -513,7 +538,6 @@ function ChatScreenA({ navigation }) {
                         }
                     })
                 }
-                // setLastSectorMessageId(data._id)
                 socket.emit("ackMessages", { streamKey, ids: [redisId] })
             });
 
@@ -528,7 +552,7 @@ function ChatScreenA({ navigation }) {
                     }
                     realm.create("Data", { _id: data._id, ...dataObj, })
                     if (sector) {
-                        sector.time = rest.time
+                        sector.time = dataObj.time
                         sector.unread = chatBoxSectorId === sector._id ? sector?.unread ?? 0 : (sector?.unread ?? 0) + 1
                     }
                     const domain = realm.objectForPrimaryKey("Domain", dataObj.domain_id);
@@ -539,8 +563,9 @@ function ChatScreenA({ navigation }) {
                 setLastSectorMessageId(dataObj._id)
             });
 
-            socket.on("missedDirectMessages", ({ data }) => {
-                Object.entries(data).forEach(([streamKey, msgs]) => {
+            socket.on("missedDirectMessages", ({ messages }) => {
+                if (!messages) return
+                Object.entries(messages).forEach(([streamKey, msgs]) => {
                     if (!msgs.length) return;
                     realm.write(() => {
                         msgs.forEach(item => {
@@ -548,7 +573,7 @@ function ChatScreenA({ navigation }) {
                             const decryptedBuffer = privateDecrypt({ key: privateKey }, item.data.buf).toString()
                             const dataObj = JSON.parse(decryptedBuffer)
                             if (dataObj.hasOwnProperty("uri")) {
-                                downloadFile(`${url}/chat/${data.name}`, data, "ccccccc")
+                                downloadFile(`${url}/chat/${messages.name}`, messages, "ccccccc")
                             }
                             if (!sectorsInContacts.some(s => s._id === item.data.creator_id)) {
                                 createChat(item.data.creator_number, { ...dataObj, sector_id: item.data.creator_id })
@@ -576,8 +601,8 @@ function ChatScreenA({ navigation }) {
                 });
             });
 
-            socket.on("missedSectorMessages", ({ data }) => {
-                Object.entries(data).forEach(([streamKey, msgs]) => {
+            socket.on("missedSectorMessages", ({ messages }) => {
+                Object.entries(messages).forEach(([streamKey, msgs]) => {
                     if (!msgs.length) return;
                     realm.write(() => {
                         msgs.forEach(item => {
@@ -585,10 +610,10 @@ function ChatScreenA({ navigation }) {
                             const decryptedBuffer = privateDecrypt({ key: privateKey }, item.data.buf).toString()
                             const dataObj = JSON.parse(decryptedBuffer)
                             if (dataObj.hasOwnProperty("uri")) {
-                                downloadFile(`${url}/chat/${data.name}`, data, "ccccccc")
+                                downloadFile(`${url}/chat/${messages.name}`, messages, "ccccccc")
                             }
                             if (!sectorsInContacts.some(s => s._id === item.data.creator_id)) {
-                                createChat(item.data.creator_number, { ...dataObj, sector_id: item.data.creator_id })
+                                createChat(item.messages.creator_number, { ...dataObj, sector_id: item.messages.creator_id })
                             } else {
                                 realm.write(() => {
                                     if (!isSameDay(item.time)) {
@@ -613,23 +638,23 @@ function ChatScreenA({ navigation }) {
                 });
             });
 
-            socket.on("edit-domain-logo", ({ data, domainId }) => {
+            socket.on("edit-domain-logo", ({ img, domainId }) => {
                 const domain = realm.objectForPrimaryKey("Domain", domainId);
                 if (domain) {
-                    domain.logo = data
+                    domain.logo = img
                 }
             });
 
-            socket.on("new-domain", ({ data }) => {
-                realm.create("Domain", data)
+            socket.on("new-domain", ({ domain }) => {
+                realm.create("Domain", domain)
             });
 
-            socket.on("new-sector", ({ data }) => {
-                const foundDomain = realm.objectForPrimaryKey("Domain", data.domain_id)
+            socket.on("new-sector", ({ sector }) => {
+                const foundDomain = realm.objectForPrimaryKey("Domain", sector.domain_id)
                 if (foundDomain) {
-                    realm.create("Sector", data)
+                    realm.create("Sector", sector)
                 } else {
-                    addSectorDomain(data, realm)
+                    addSectorDomain(sector, realm)
                 }
             });
 
@@ -699,7 +724,6 @@ function ChatScreenA({ navigation }) {
 
             socket.on("disconnect", (reason) => {
                 console.log('Socket disconnected:', reason);
-                setFetchedSectorIds([])
             });
         }
         connect();
@@ -727,7 +751,6 @@ function ChatScreenA({ navigation }) {
                     switchToVideo={switchToVideo}
                 />
             </Modal>
-            {/* <Text onPress={() => console.log(privateKey)}>{privateKey}</Text> */}
             <Stack.Navigator screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="main">
                     {(props) => (
@@ -745,32 +768,16 @@ function ChatScreenA({ navigation }) {
 
 export default function ChatScreen() {
     return (
-        <RealmProvider schema={schemas} deleteRealmIfMigrationNeeded={true}>
+        <RealmProvider schema={schemas}>
             <ChatScreenA />
         </RealmProvider>
     )
 }
 
 
-
-
-
-// const pending = await AsyncStorage.getItem("pending")
-// const parsed = JSON.parse(pending)
-// if (parsed !== null && parsed.state.pending.length >= 1) {
-//     // await Promise.all(parsed.state.pending.map(i => sendPendingIssue(i))) //if order does not matter
-//     for (const i of parsed.state.pending) {
-//         await sendPendingIssue(i)
-//     }
-// }
-
-
-
 // const getDomain = async () => {
-//     const { domains, setCurrDomainId, setDomains } = useDomain.getState()
+//     const { domains } = useDomain.getState()
 //     try {
-//         const [[, c], [, p]] = await AsyncStorage.multiGet(['currDomain', 'pinned']);
-//         const pinned = JSON.parse(p)
 //         let accessToken = useToken.getState().accessToken
 //         const httpCall = await fetch(`${url}/chat/domain`, {
 //             headers: {
@@ -784,11 +791,6 @@ export default function ChatScreen() {
 //                 getDomain()
 //             }
 //         } else if (res.success === true) {
-//             res.domain?.forEach(i => {
-//                 if (pinned?.includes(i._id)) {
-//                     i.pinned = true
-//                 }
-//             })
 //             const existingUserContacts = domains.find(d => d._id === "ccccccc");
 //             const updatedDomains = await res.domain.map(newDomain => {
 //                 const existingDomain = domains.find(d => d._id === newDomain._id);
@@ -807,10 +809,7 @@ export default function ChatScreen() {
 //                 };
 //             });
 //             const mergedDomains = [...updatedDomains, existingUserContacts ? existingUserContacts : userContacts]
-//             setDomains(mergedDomains);
-//             const foundDomain = res.domain.find(i => i._id === c)
-//             setCurrDomainId(foundDomain?._id ?? "ccccccc")
-//             await AsyncStorage.setItem("cacheDomain", JSON.stringify(mergedDomains))
+//             // setDomains(mergedDomains);
 //         }
 //     } catch (err) {
 //         console.log(err)

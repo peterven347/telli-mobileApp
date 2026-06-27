@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Dimensions, Image, FlatList, Modal, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View, Alert, Keyboard } from 'react-native';
 import Animated, { useAnimatedKeyboard, Easing, LinearTransition, SlideInRight, SlideOutRight, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { } from "react-native-keyboard-controller"
@@ -7,10 +7,9 @@ import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import Oct from "react-native-vector-icons/Octicons"
 import Share from 'react-native-share';
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
-import { BSON } from 'realm';
 import { useRealm, useQuery, } from "@realm/react";
 import { useChatBoxSectorId, useDomain, useUser } from '../../../store/useStore';
-import { chatDate } from '../../../../utils/sectionDate';
+import { chatDate } from '../../../../utils/dateFormats';
 import { appendMessage } from '../../../apis/chat.api';
 import { url } from '../../../apis/socket';
 import ExpandableInput from './ExpandableInput';
@@ -19,6 +18,7 @@ import Audio from "./mediaTypes/Audio"
 import Doc from "./mediaTypes/Doc"
 import Picture from "./mediaTypes/Picture"
 import Video from "./mediaTypes/Video"
+import ChatBoxImagesModal from "./ChatBoxImagesModal"
 const { width, height } = Dimensions.get('window');
 
 const shareFile = async (fileUri) => {
@@ -48,7 +48,7 @@ function DateInfo({ info }) {
 	return (
 		<View style={{ marginVertical: 10, alignItems: "center" }}>
 			<View style={{ backgroundColor: '#eee3', paddingHorizontal: 12, borderRadius: 12 }}>
-				<Text style={{ color: '#777', fontSize: 12, fontWeight: '600' }}>{chatDate(info.createdAt)}</Text>
+				<Text style={{ color: '#777', fontSize: 12, fontWeight: '600' }}>{chatDate(info.dateInfo)}</Text>
 			</View>
 		</View>
 	)
@@ -114,7 +114,6 @@ function RenderThumbNail({ item, deleteFile }) {
 	} else {
 		return <FileThumbnail item={item} icon="file" bgColor="#aaa" deleteFile={deleteFile} />;
 	}
-
 };
 
 function LeftAction(prog, drag) {
@@ -256,6 +255,7 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 	const translateX = useSharedValue(width)
 	const { currDomainId } = useDomain()
 	const [files, setFiles] = useState([])
+	const chatBoxImages = dataDB.filtered('type == "image/jpeg"').sorted("createdAt", false)
 	const [textInput, setTextInput] = useState('');
 	const [selectedMessages, setSelectedMessages] = useState([]);
 	const [messagesFlatlistHeight, setMessagesFlatlistHeight] = useState(0)
@@ -274,6 +274,14 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 	const textBox = useAnimatedStyle(() => ({
 		transform: [{ translateY: -keyboard.height.value }] //, { translateX: translateX.value }
 	}));
+
+	const imageIndexMap = useMemo(() => {
+		const map = new Map();
+		chatBoxImages.forEach((img, index) => {
+			map.set(img.id.toString(), index);
+		});
+		return map;
+	}, [chatBoxImages]);
 
 	const handleSendMessage = async (publicKey) => {
 		try {
@@ -295,15 +303,18 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 	};
 
 	const handleNavigate = () => {
-		if (currDomainId === "ccccccc" && sector.title !== "AI") {
-			navigation.navigate("post", { screen: "profile", params: { _id: sector._id, title: sector.title, routeName: "main" } })
-		} else if (currDomainId === "ccccccc" && sector.title === "AI") {
+		if (currDomainId === "ccccccc") {
+			if (sector.title !== "AI") {
+				navigation.navigate("post", { screen: "profile", params: { _id: sector._id, title: sector.title, routeName: "main" } })
+			}
 		} else {
 			navigation.navigate("sectorDetail", {})
 		}
 	};
 
+	const [pressedItemId, setPressedItemId] = useState("");
 	const handlePress = (item) => {
+		setPressedItemId(item.id.toString());
 		if (selectedMessages.length === 0) {
 			return true
 		} else {
@@ -402,7 +413,7 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 						onClose();
 					}
 				}} />
-				<Image source={{ uri: `${url}/chat/domain_img/${sector.img || "domainImg.jpg"}`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.sectorLogo} />
+				<Image source={{ uri: `${url}/chat/sector_img/${sector.img}`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.sectorLogo} />
 				<Text numberOfLines={1} style={[styles.title, {}]} onPress={handleNavigate}>
 					{sector.title}
 				</Text>
@@ -425,6 +436,7 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 				<Modal visible={cameraOn} onRequestClose={() => setCameraOn(false)}>
 					<CameraView setFiles={setFiles} close={() => { setCameraOn(false) }} />
 				</Modal>
+				<ChatBoxImagesModal chatBoxImages={chatBoxImages} imageIndex={imageIndexMap.get(pressedItemId)} />
 				<Animated.View style={[container]}>
 					<FlatList
 						inverted
@@ -435,14 +447,19 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 							const { height } = e.nativeEvent.layout
 							setMessagesFlatlistHeight(height)
 						}}
+						initialNumToRender={30}
+						// maxToRenderPerBatch={30}
+						// windowSize={10}
 						renderItem={({ item }) => <RenderItem
 							item={item}
 							selectedMessages={selectedMessages}
 							hideMessageTools={() => { setSelectedMessages([]) }}
 							handlePress={(e) => {
+								return handlePress(item);
 								if (item._id) {
 									return handlePress(item);
 								}
+								return true
 							}}
 							handleLongPress={(e) => {
 								if (item._id) {
@@ -458,31 +475,28 @@ export default function ChatBox({ navigation, visible, focusTextInput, onClose, 
 						/>}
 						style={[{ marginBottom: 46, marginTop: 40, paddingTop: 2, }]}
 						contentContainerStyle={{
-							//  maxHeight: height - 138,
-							// backgroundColor: "red",
 							flexGrow: 1,
 							justifyContent: 'flex-end'
 						}}
-					ListEmptyComponent={<Text style={{ marginTop: 16, textAlign: "center", color: "#bbb" }}>Type to send your first message</Text>}
+						ListHeaderComponent={
+							<FlatList
+								horizontal
+								ref={filesFlatListRef}
+								keyboardShouldPersistTaps="always"
+								showsHorizontalScrollIndicator={false}
+								data={files}
+								keyExtractor={item => item.sourceUri || item.path}
+								contentContainerStyle={{ columnGap: 4, alignItems: "center", paddingStart: 4 }}
+								renderItem={({ item }) =>
+									<RenderThumbNail
+										item={item}
+										deleteFile={() => setFiles(prev => prev.filter(i => (i.sourceUri || i.path) !== (item.sourceUri || item.path)))}
+									/>}
+							/>
+						}
+						ListEmptyComponent={<Text style={{ marginTop: 16, textAlign: "center", color: "#bbb" }}>Type to send your first message</Text>}
 					/>
 				</Animated.View>
-				{/* <View style={{position: "absolute", top:400, zIndex: 99}}>
-					<Text>{messagesFlatlistHeight}--{height - keyboard.height.value}</Text>
-				</View> */}
-				<FlatList
-					horizontal
-					ref={filesFlatListRef}
-					keyboardShouldPersistTaps="always"
-					showsHorizontalScrollIndicator={false}
-					data={files}
-					keyExtractor={item => item.sourceUri || item.path}
-					contentContainerStyle={{ columnGap: 4, alignItems: "center", paddingStart: 4 }}
-					renderItem={({ item }) =>
-						<RenderThumbNail
-							item={item}
-							deleteFile={() => setFiles(prev => prev.filter(i => (i.sourceUri || i.path) !== (item.sourceUri || item.path)))}
-						/>}
-				/>
 				<Animated.View style={[styles.textBox, textBox]}>
 					<ExpandableInput
 						ref={filesFlatListRef}
@@ -595,21 +609,20 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 	},
 	textBox: {
+		width: "100%",
 		backgroundColor: "#fff",
 		flexDirection: 'row',
 		alignItems: "flex-end",
 		justifyContent: "space-between",
 		paddingEnd: 2,
-		marginBottom: 4,
-
 		position: "absolute",
-		bottom: 2,
+		bottom: 1,
 		zIndex: 3
 	},
 	thumbContainer: {
 		width: 160,
 		height: 100,
-		marginVertical: 20,
+		marginTop: 8,
 		borderRadius: 8,
 		alignItems: "center",
 		justifyContent: "center",

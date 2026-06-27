@@ -1,15 +1,17 @@
 import * as Keychain from "react-native-keychain";
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { getApp } from '@react-native-firebase/app';
 import { getMessaging, getToken } from '@react-native-firebase/messaging';
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { TextInput } from "react-native-paper"
-import { initSocket, url } from "../../apis/socket";
+import { connectSocket, initSocket, url } from "../../apis/socket";
 import { useUser, useToken, useDomain } from "../../store/useStore";
 
 export default function Login({ navigation }) {
-    const messaging = getMessaging(getApp())
+    const messaging = useMemo(
+        () => getMessaging(getApp()), []
+    );
     const { setUser } = useUser()
     const { setDomains } = useDomain()
     const { setAccessToken } = useToken()
@@ -42,8 +44,8 @@ export default function Login({ navigation }) {
         // setBtnActive(false)
         try {
             const fcmToken = await getToken(messaging)
-            if(!fcmToken) {
-                Alert.alert("non token")
+            if (!fcmToken) {
+                Alert.alert("connect to internet")
                 return
             }
             const val = await fetch(`${url}/user/login`, {
@@ -63,13 +65,14 @@ export default function Login({ navigation }) {
                 setBtnActive(true)
             } else if (res.success === true) {
                 await setAccessToken(res.accessToken)
-                async function connectSocket() {
-                    const socket = await initSocket();
-                    socket.connect()
-                }
+                // async function connectSocket() {
+                //     const socket = await initSocket();
+                //     if (!socket.connected) {
+                //         socket.connect()
+                //     }
+                // }
                 connectSocket()
                 setUser(res.user)
-                // getDomain()
                 await Keychain.setGenericPassword("refreshToken", res.refreshToken, { service: "refreshToken" });
             }
         } catch (err) {
@@ -90,7 +93,7 @@ export default function Login({ navigation }) {
                 textContentType="emailAddress"
                 value={email}
                 onChangeText={setEmail}
-                textColor= {btnActive ? "#222" : "#aaa"}
+                textColor={btnActive ? "#222" : "#aaa"}
                 style={styles.textInput}
             />
             <TextInput
@@ -106,7 +109,7 @@ export default function Login({ navigation }) {
                 autoCorrect={false}
                 value={password}
                 onChangeText={setPassword}
-                textColor= {btnActive ? "#222" : "#aaa"}
+                textColor={btnActive ? "#222" : "#aaa"}
                 right={<TextInput.Icon icon={passwordVisible ? "eye-off" : "eye"} color={passwordVisible ? "#888" : "#444"} size={20} onPress={() => setPasswordVisible(!passwordVisible)} />}
                 style={styles.textInput}
             />

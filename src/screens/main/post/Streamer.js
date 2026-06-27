@@ -1,11 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { use, useEffect, useState } from 'react';
 import { Modal, PermissionsAndroid, Platform, StatusBar, StyleSheet, Text, View, } from 'react-native';
 import { requireNativeComponent } from 'react-native';
+import { url } from '../../../apis/socket';
+import { useUser } from "../../../store/useStore"
 
 const StreamView = requireNativeComponent('StreamView');
 
 export default function Streamer({ navigation }) {
     const [ready, setReady] = useState(false);
+    const { user } = useUser()
+    const rtmpUrl = url.split(":")[1]
 
     useEffect(() => {
         async function requestPermissions() {
@@ -42,7 +46,6 @@ export default function Streamer({ navigation }) {
 
     return (
         <Modal statusBarTranslucent onRequestClose={() => { navigation.goBack() }}>
-            {/* <Text style={{color: "#fff", zIndex: 66}}>fghuiop</Text> */}
             <View style={styles.container}>
                 {/* <StatusBar
                     hidden
@@ -51,7 +54,7 @@ export default function Streamer({ navigation }) {
                 /> */}
                 <StreamView
                     style={styles.stream}
-                    rtmpUrl="rtmp://10.155.157.133:1935/cam2"
+                    rtmpUrl={`rtmp:${rtmpUrl}:1935/${user._id}`}
                 />
             </View>
         </Modal>

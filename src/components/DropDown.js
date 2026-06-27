@@ -29,7 +29,7 @@ const Dropdown = ({ dropVisible, setDropVisible, dropDownOption, setDropDownOpti
                 <Animated.View style={[styles.dropdown]}>
                     {
                         options.map((i) =>
-                            <TouchableOpacity key={i} onPress={() => { setDropDownOption(i) }} style={{}}>
+                            <TouchableOpacity key={i} onPress={() => { setDropDownOption(i); setDropVisible(false) }} style={{}}>
                                 <Text numberOfLines={1} style={[styles.i, {backgroundColor: dropDownOption === i ? "#999" : "#444"}]}>
                                     {i}
                                 </Text>

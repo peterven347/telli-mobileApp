@@ -1,4 +1,3 @@
-import React from "react"
 import { useSnackBar } from "../src/store/useStore"
 const showSnackBar = (text) => {
     const {setSnackBar} = useSnackBar.getState()

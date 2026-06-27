@@ -1,4 +1,4 @@
-export const url = "http://10.16.108.133:3000"
+export const url = "http://10.226.93.133:3000"
 import { io } from "socket.io-client"
 import { useToken } from "../store/useStore"
 
@@ -20,6 +20,10 @@ export const initSocket = async () => {
 //     socket = io(url);
 //     return socket;
 // };
+
+export const connectSocket = () => {
+    socket.connect()
+};
 
 export const socketEmit = (e, data) => {
     socket.emit(e, data)

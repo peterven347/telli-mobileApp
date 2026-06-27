@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Dimensions, FlatList, Modal, Image, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Dimensions, FlatList, Modal, Image, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { Easing, interpolate, LinearTransition, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Button, TextInput } from 'react-native-paper';
 import Ant from "react-native-vector-icons/AntDesign";
@@ -8,13 +8,24 @@ import { Camera, useCameraDevice } from "react-native-vision-camera"
 import Mci from "react-native-vector-icons/MaterialCommunityIcons";
 import Oct from "react-native-vector-icons/Octicons";
 import Sli from "react-native-vector-icons/SimpleLineIcons";
-import { useCreatePost } from "../../../apis/post.api";
+import { useCreateComment, useCreatePost } from "../../../apis/post.api";
 import showSnackBar from '../../../../utils/snackBar';
 
 const { width } = Dimensions.get('window');
 
-export default function TextBoard({ _id, navigation }) {
-    const { mutate, isLoading, isSuccess, isError } = useCreatePost();
+export default function TextBoard({ navigation, route }) {
+    const postId = route.params?.postId
+    const isForAComment = route.params?.isForAComment
+    const commentMutation = useCreateComment({
+        postId: route.params?.postId,
+        enabled: !!postId
+    });
+    const postMutation = useCreatePost({
+        enabled: !postId
+    });
+    const mutation = postId ? commentMutation : postMutation;
+    const { mutate, isLoading, isSuccess, isError } = mutation;
+
     const [imageData, setImageData] = useState([])
     const [textInput, setTextInput] = useState("")
     const inputRef = useRef(null);
@@ -30,7 +41,8 @@ export default function TextBoard({ _id, navigation }) {
         } else {
             setCamSide("back")
         }
-    }
+    };
+
     const camCapture = async () => {
         const file = await camera.current?.takePhoto()
         const fileName = file.path.split("/").pop()
@@ -50,51 +62,53 @@ export default function TextBoard({ _id, navigation }) {
             showSnackBar("Allows max. 4 pictures")
             return
         }
+        try {
+            const files = await pick({
+                mode: "import",
+                allowMultiSelection: true,
+                type: [types.images],
+            })
+            if (imageData.some(obj1 => files.some(obj2 => obj2.fileName === obj1.fileName))) {
+                showSnackBar("Image already selected")
+                return
+            }
+            setImageData(prev => {
+                const pics = prev.concat(files.map(i => ({
+                    fileName: i.name,
+                    uri: i.uri,
+                    type: i.type
+                })))
+                requestAnimationFrame(() => {
+                    flatListRef.current?.scrollToEnd({ animated: true });
+                });
+                return pics
+            })
+        } catch (err) {
 
-        const files = await pick({
-            mode: "import",
-            allowMultiSelection: true,
-            type: [types.images],
-            // selectionLimit: 4 - imageData.length,
-        })
-        if (imageData.some(obj1 => files.some(obj2 => obj2.fileName === obj1.fileName))) {
-            showSnackBar("Image already selected")
-            return
         }
-        setImageData(prev => {
-            const pics = prev.concat(files.map(i => ({
-                fileName: i.name,
-                uri: i.uri,
-                type: i.type
-            })))
-            requestAnimationFrame(() => {
-                flatListRef.current?.scrollToEnd({ animated: true });
-            });
-            return pics
-        })
         Keyboard.dismiss()
-    }
+    };
 
-    const cc = () => {
+    const sendPost = () => {
+        const mutateData = { text: textInput, images: imageData, isForAComment: isForAComment }
         if (!textInput.trim() && imageData.length === 0) return;
-
         if (!isLoading) {
             Keyboard.dismiss();
             mutate(
-                { text: textInput, images: imageData },
+                postId ? { ...mutateData, postId } : { ...mutateData },
                 {
-                    onSuccess: () => {
+                    onSuccess: (data) => {
                         navigation.goBack();
                         showSnackBar('Post uploaded');
-                    },
-                    onError: () => {
+                    },                     
+                    onError: (err) => {
+                        console.log(err)
                         showSnackBar('An error occurred');
                     },
                 }
             );
         }
     };
-
 
     const translateX = useSharedValue(width)
 
@@ -147,7 +161,7 @@ export default function TextBoard({ _id, navigation }) {
                     icon={() => <Oct name="check" size={24} color="#444" />}
                     mode="contained" loading={isLoading}
                     style={{ paddingStart: 20, backgroundColor: isLoading ? "#66d4" : "#66dc" }}
-                    onPress={cc}
+                    onPress={sendPost}
                 />
             </View>
             <Animated.View style={[animatedStyle, { backgroundColor: "#fff", flex: 1 }]}>

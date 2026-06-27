@@ -41,7 +41,7 @@ const openFile = (fileUri, sUri) => {
 export default function Doc({ isMine, item, icon, bgColor, handlePress, handleLongPress }) {
     return (
         <Pressable style={{
-            width: "60%", backgroundColor: isMine ? '#DCF8C6' : '#E5E5EA', padding: 6, paddingTop: 10, paddingEnd: 8,
+            width: "70%", backgroundColor: isMine ? '#DCF8C6' : '#E5E5EA', padding: 6, paddingTop: 10, paddingEnd: 8,
             borderBottomEndRadius: isMine ? 0 : 8, borderTopLeftRadius: isMine ? 8 : 0,
             borderTopRightRadius: isMine ? 0 : 8, borderBottomStartRadius: isMine ? 8 : 0,
         }}
@@ -49,11 +49,12 @@ export default function Doc({ isMine, item, icon, bgColor, handlePress, handleLo
             onLongPress={(e) => { handleLongPress(e, item) }}
         >
             <View style={{ flexDirection: "row", columnGap: 4 }}>
-                <View style={{ width: "20%", backgroundColor: bgColor, justifyContent: "center", alignItems: "center" }}>
-                    <Mci name={icon} color="#fff" size={34} />
+                <View style={{ backgroundColor: bgColor, justifyContent: "center", alignItems: "center" }}>
+                    <Mci name={icon} color="#fff" size={34}/>
                 </View>
-                <View style={{ width: "80%", backgroundColor: bgColor + "11", padding: 4, borderRadius: 4 }}>
-                    <Text numberOfLines={2} style={{ fontSize: 11, fontWeight: "500" }}>{item.name}</Text>
+                <View style={{ width: "84%", backgroundColor: bgColor + "11", padding: 4, borderRadius: 4, justifyContent: "center" }}>
+                    <Text numberOfLines={2} style={{ fontSize: 11, fontWeight: "500" }}>{decodeURIComponent(item.uri.split('/').pop())}</Text>
+                    {/* <Text numberOfLines={2} style={{ fontSize: 11, fontWeight: "500" }}>{decodeURIComponent(item.uri.split('/').pop()).replace(/\.[^.]+$/, '')}</Text> */}
                 </View>
             </View>
             <View style={{ position: "relative", top: 4, justifyContent: "space-between", flexDirection: "row", marginTop: 4 }}>

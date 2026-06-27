@@ -25,7 +25,7 @@ const SectorSchema = {
         title: "string",
         status: "string",
         publicKey: "string?",
-        img: "string?",
+        // img: "string?", // remove, use user id on server
         time: "int?",
         unread: { type: "int", default: 0 },
     },

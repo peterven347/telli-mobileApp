@@ -2,7 +2,7 @@ import React, { memo, useState } from "react"
 import { Dimensions, Image, Pressable, SectionList, StyleSheet, Text, View } from "react-native"
 import { Badge } from "react-native-paper"
 import { useQuery } from '@realm/react';
-import { sectionDate } from "../../../../../utils/sectionDate"
+import { sectionDate } from "../../../../../utils/dateFormats"
 import { url } from "../../../../apis/socket";
 import { useChatBoxSectorId, useDomain } from "../../../../store/useStore";
 import ExitDomainModal from "../ExitDomainModal";
@@ -56,8 +56,8 @@ const RenderItem = ({ navigation, currDomainId, _id, title, img, unread, item, s
     }
     return (
         <Pressable style={styles.renderItem} onPress={() => {
-            setChatBoxSectorId(_id);
             setChatBoxVisible(true);
+            setChatBoxSectorId(_id);
             navigation.getParent()?.setOptions({
                 tabBarStyle: { display: 'none' },
             });
@@ -65,7 +65,7 @@ const RenderItem = ({ navigation, currDomainId, _id, title, img, unread, item, s
             <View style={{ flexDirection: "row", alignItems: "center", width: width - 75, paddingEnd: 3 }}>
                 <View style={styles.sectionHeader}>
                     <Pressable onPress={handlePress} >
-                        <Image source={{ uri: `${url}/chat/domain_img/${img || "domainImg.jpg"}`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.sectorLogo} />
+                        <Image source={{ uri: `${url}/chat/sector_img/${img}`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.sectorLogo} />
                     </Pressable>
                     <Text numberOfLines={1} style={{ fontWeight: "600", backgroundColor: title === "AI" ? "#66b" : "transparent", marginStart: 4, borderRadius: 2 }}>{title}</Text>
                 </View>
@@ -167,10 +167,10 @@ export default function SideComponent({ navigation, dropVisible, setDropVisible,
                 })()
             )}
 
-            <Pressable style={{ flex: 1 }} onPress={() => {
+            {/* <Pressable style={{ flex: 1 }} onPress={() => {
                 dropVisible && setDropVisible(false);
                 menuVisible && setMenuVisible(false)
-            }}>
+            }}> */}
                 <SectionList
                     showsVerticalScrollIndicator={false}
                     sections={sections}
@@ -200,7 +200,7 @@ export default function SideComponent({ navigation, dropVisible, setDropVisible,
                     }
                     style={styles.sectionList}
                 />
-            </Pressable>
+            {/* </Pressable> */}
         </View>
     )
 }

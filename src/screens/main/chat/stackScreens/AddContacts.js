@@ -73,43 +73,8 @@ const RenderItem = memo((
                 routes: [{ name: 'main', params: { openChatBox: true } }],
             });
         }
-
-        // try {
-        //     const httpCall = await fetch(`${url}/user/profile-img`, {
-        //         method: "POST",
-        //         headers: {
-        //             "Content-Type": "application/json",
-        //             Authorization: "Bearer " + accessToken,
-        //         },
-        //         body: JSON.stringify({
-        //             phoneNumber: number
-        //         })
-        //     })
-        //     const res = await httpCall.json()
-        //     if (res.exp) {
-        //         let accessToken_ = await refreshAccessToken(url, accessToken)
-        //         if (accessToken_) {
-        //             createChat(phoneNumber)
-        //         }
-        //     } else if (res.success === true) {
-        //         setDomains(prev =>
-        //             prev.map(d =>
-        //                 d._id === "ccccccc" ? {
-        //                     ...d,
-        //                     sectors: d.sectors.map(s => {
-        //                         if (s._id !== number) return s;
-        //                         return {
-        //                             ...s,
-        //                             logo: res.data.logo ?? ""
-        //                         };
-        //                     }),
-        //                 } : d
-        //             ));
-        //     }
-        // } catch (err) {
-        //     console.log(err)
-        // }
     }
+
     return (
         <View>
             {item.phoneNumbers.map(i =>
@@ -163,6 +128,16 @@ const ListHeaderComponentx = memo(({ selected, setSelected, scrollRef }) => {
     )
 })
 
+const detectChanges = (oldList, newList) => {
+    const oldIds = new Set(oldList);
+    const newIds = new Set(newList);
+
+    const added = newList.filter(item => !oldIds.has(item));
+    const removed = oldList.filter(item => !newIds.has(item));
+
+    return { added, removed };
+}
+
 export default function AddContacts({ navigation, route }) {
     const isChat = route.params?._id === "ccccccc"
     const scrollRef = useRef(null)
@@ -182,6 +157,8 @@ export default function AddContacts({ navigation, route }) {
         const prevRaw = await AsyncStorage.getItem("valid-contact");
         setLoading(true)
         try {
+            const old = JSON.parse(prevRaw).map(i => i.number)
+            const neww = [...new Set(contactList.map(i => i.phoneNumbers).flat())]
             const httpCall = await fetch(`${url}/user/verify-numbers`, {
                 method: "POST",
                 headers: {
@@ -189,7 +166,8 @@ export default function AddContacts({ navigation, route }) {
                     Authorization: "Bearer " + accessToken,
                 },
                 body: JSON.stringify({
-                    phoneNumbers: [...new Set(contactList.map(i => i.phoneNumbers).flat())]
+                    phoneNumbers: (detectChanges(old, neww)).added
+                    // phoneNumbers: [...new Set(contactList.map(i => i.phoneNumbers).flat())]
                 })
             })
             const res = await httpCall.json()
@@ -235,6 +213,7 @@ export default function AddContacts({ navigation, route }) {
                     getContacts()
                 }
             }
+            // if (true) {
             if (contactHash !== "" && contactHash !== savedContactHash) {
                 verifyNumbers()
             } else {
@@ -362,7 +341,7 @@ const styles = StyleSheet.create({
         backgroundColor: "#66b",
         justifyContent: "center",
         position: "absolute",
-        bottom: 34,
+        bottom: 58,
         right: 20
     },
     remContact: {

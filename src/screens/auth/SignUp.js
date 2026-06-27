@@ -9,8 +9,8 @@ export default function SignUp({ navigation }) {
     const [message, setMessage] = useState(" ")
     const [resMail, setResMail] = useState("")
 
-    const [firstName, setFirstName] = useState("Peter")
-    const [lastName, setLasttName] = useState("Sadiq")
+    const [userName, setUserName] = useState("Peter")
+    // const [lastName, setLasttName] = useState("Sadiq")
     const [email, setEmail] = useState("petervenwest1@gmail.com")
     const [password, setPassword] = useState("123456")
     const [phoneNum, setPhoneNum] = useState("+2349069168889")
@@ -35,9 +35,9 @@ export default function SignUp({ navigation }) {
                     "Content-Type": "application/json",
                 },
                 body: JSON.stringify({
-                    first_name: firstName.trim(),
-                    last_name: lastName.trim(),
                     email: email.trim(),
+                    user_name: userName.trim(),
+                    // last_name: lastName.trim(),
                     phone_number: phoneNum.trim(),
                     publicKey: publicKey,
                     password: password.trim(),
@@ -67,13 +67,13 @@ export default function SignUp({ navigation }) {
                 inputMode="text"
                 label="First name"
                 textContentType="givenName"
-                value={firstName}
-                onChangeText={setFirstName}
+                value={userName}
+                onChangeText={setUserName}
                 textColor="#222"
                 left={() => <Text>tyujikl</Text>}
                 style={styles.textInput}
             />
-            <TextInput
+            {/* <TextInput
                 mode="outlined"
                 inputMode="text"
                 label="Last name"
@@ -82,7 +82,7 @@ export default function SignUp({ navigation }) {
                 onChangeText={setLasttName}
                 textColor="#222"
                 style={styles.textInput}
-            />
+            /> */}
             <TextInput
                 mode="outlined"
                 inputMode="email"

@@ -31,6 +31,7 @@ const getContacts = async () => {
         setContactList(temp_list)
         setContactHash(_hash)
     })
+    // return temp_list
 }
 
 export default getContacts;

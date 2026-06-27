@@ -59,7 +59,7 @@ export const useDomain = create((set) => (
 		// 			fetchedSectorIds: typeof updater === 'function' ? updater(state.fetchedSectorIds) : updater
 		// 		})),
 	}
-))
+));
 
 export const useLastMessageId = create(
 	persist(
@@ -72,17 +72,17 @@ export const useLastMessageId = create(
 			storage: createJSONStorage(() => keychainStorage)
 		}
 	)
-)
+);
 
 export const useChatBoxSectorId = create((set) => ({
 	chatBoxSectorId: "",
 	setChatBoxSectorId: (state) => set({ chatBoxSectorId: state })
-}))
+}));
 
 export const useDomainImg = create((set) => ({
 	imageUri: {},
 	setImageUri: (state) => set({ imageUri: state })
-}))
+}));
 
 export const useToken = create(
 	persist(
@@ -110,7 +110,7 @@ export const useUser = create(
 			storage: createJSONStorage(() => AsyncStorage)
 		}
 	)
-)
+);
 
 // export const useLastMessageTime = create(
 // 	persist(
@@ -128,16 +128,16 @@ export const useUser = create(
 export const useModal = create((set) => ({
 	modal: false,
 	setModal: (state) => set({ modal: state }),
-}))
+}));
 
 export const useSettings = create((set) => ({
 
-}))
+}));
 
 export const useSnackBar = create((set) => ({
 	snackBar: { visible: false, text: "" },
 	setSnackBar: (state) => set({ snackBar: state })
-}))
+}));
 
 export const useDelegateContact = create((set) => ({
 	contactHash: "",
@@ -154,7 +154,7 @@ export const useDelegateContact = create((set) => ({
 			selected: typeof updater === 'function' ? updater(state.selected) : updater,
 		})),
 	// setCacheContact: (state) => set({cacheContact: state})
-}))
+}));
 
 export const usePending = create(
 	persist((set, get) => ({
@@ -178,5 +178,27 @@ export const usePending = create(
 	)
 );
 
+export const usePostData = create((set) => ({
+	images: [],
+	setImages: (state) => set({ images: state }),
+	currentIndex: "",
+	setCurrentIndex: (state) => set({ currentIndex: state }),
+	modalVisible: false,
+	setModalVisible: (state) => set({ modalVisible: state }),
+	postId: "",
+	setPostId: (state) => set({ postId: state }),
+}));
 
+export const useChatImages = create((set) => ({
+	// images: [],
+	// setImages: (state) => set({ images: state }),
+	// pressedImageId: "",
+	// setPressedImageId: (state) => set({ pressedImageId: state }),
+	// currentIndex: "",
+	// setCurrentIndex: (state) => set({ currentIndex: state }),
+	modalVisible: false,
+	setModalVisible: (state) => set({ modalVisible: state }),
+	// sectorId: "",
+	// setSectorId: (state) => set({ sectorId: state }),
+}));
 

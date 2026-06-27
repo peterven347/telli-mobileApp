@@ -137,10 +137,10 @@ export default function Audio({ isMine, item, currAudioId, setCurrAudioId, currA
             </View>
             {/* <Text>{currAudioId}</Text> */}
             <View style={styles.footer}>
-                <View style={{ width: "50%", flexDirection: 'row', alignItems: "center" }}>
-                    <Text style={{ width: 37, textAlign: "", fontWeight: 500, fontSize: 9 }}>{formatTime(sliderValue)}</Text>
-                    <Text style={{ fontWeight: 500, fontSize: 9, position: "relative", right: 4 }}>{sliderValue > 0 ? "/ " : ""}</Text>
-                    <Text style={{ fontWeight: 500, fontSize: 9 }}>{formatTime(sliderMaxValue)}</Text>
+                <View style={{ width: "50%", flexDirection: 'row', alignItems: "center", columnGap: 3 }}>
+                    <Text style={{ fontWeight: 500, fontSize: 9 }}>{formatTime(sliderValue) ?? "0:00"}</Text>
+                    <Text style={{ fontWeight: 500, fontSize: 9 }}>{"/"}</Text>
+                    <Text style={{ fontWeight: 500, fontSize: 9 }}>{formatTime(sliderMaxValue) ?? "0:00"}</Text>
                 </View>
                 <Text style={[styles.time, { color: item._id ? '#111' : '#999' }]}>
                     {new Date(item.createdAt || item.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -161,7 +161,7 @@ const styles = StyleSheet.create({
         backgroundColor: "",
         flexDirection: "row",
         justifyContent: "space-between",
-        marginStart: 12,
+        marginStart: 11,
         marginEnd: 11,
         position: "relative",
         bottom: 2
@@ -181,11 +181,11 @@ const styles = StyleSheet.create({
     },
     time: {
         position: 'absolute',
-        bottom: 2,
-        right: 6,
+        bottom: 0,
+        right: -4,
         fontSize: 10,
-        backgroundColor: "#fff3",
-        paddingHorizontal: 3,
+        // backgroundColor: "#fff3",
+        // paddingHorizontal: 3,
         borderRadius: 3,
     }
 });

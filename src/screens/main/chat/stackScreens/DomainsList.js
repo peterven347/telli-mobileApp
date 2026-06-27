@@ -225,7 +225,7 @@ export default function ResizableComponent({ navigation }) {
                                     }>
                                         <Image
                                             style={styles.avatarImg}
-                                            source={{ uri: `${url}/chat/domain_img/${i.img || "domainImg.jpg"}`, headers: { Authorization: "Bearer " + accessToken } }}
+                                            source={{ uri: `${url}/chat/sector_img/${i.img}`, headers: { Authorization: "Bearer " + accessToken } }}
                                             onPress={() => {
                                                 if (currDomainId !== i._id) {
                                                     setCurrDomainId(i._id); saveCurrDomain(i._id);
@@ -251,7 +251,7 @@ export default function ResizableComponent({ navigation }) {
                         <TouchableOpacity key={i._id || i.id} style={{ alignItems: "center", maxWidth: 46 }} onPress={() => { joinSector(i) }}>
                             {i._id ?
                                 <Avatar.Image
-                                    source={{ uri: `${url}/chat/domain_img/${i.img || "domainImg.jpg"}`, headers: { Authorization: "Bearer " + accessToken } }}
+                                    source={{ uri: `${url}/chat/sector_img/${i.img}`, headers: { Authorization: "Bearer " + accessToken } }}
                                     size={46}
                                 />
                                 : <View style={{ width: 46 }} />

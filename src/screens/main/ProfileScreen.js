@@ -19,8 +19,7 @@ function About() {
 export default function ProfileScreen() {
     const { user, setUser } = useUser()
     const { setAccessToken } = useToken()
-    const [firstName, setFirstName] = useState(user?.first_name)
-    const [lastName, setLasttName] = useState(user?.last_name)
+    const [userName, setUserName] = useState(user?.user_name)
     const [email, setEmail] = useState(user?.email + user?._id)
     const [phoneNum, setPhoneNum] = useState(user?.phone_number)
     const [password, setPassword] = useState("")
@@ -39,18 +38,18 @@ export default function ProfileScreen() {
             setValChanged(false)
             setLoading(null)
 
-            setFirstName(user?.name)
+            setUserName(user?.name)
             setPhoneNum(user?.phoneNum)
         }
     }, [isFocused])
 
     // useEffect(() => {
-    //     if (user?.first_name.toUpperCase() == firstName?.toUpperCase() && user?.last_name.toUpperCase() == lastName.toUpperCase() && user?.phoneNum == phoneNum) {
+    //     if (user?.first_name.toUpperCase() == userName?.toUpperCase() && user?.last_name.toUpperCase() == lastName.toUpperCase() && user?.phoneNum == phoneNum) {
     //         setValChanged(false)
     //     } else {
     //         setValChanged(true)
     //     }
-    // }, [firstName, lastName, phoneNum])
+    // }, [userName, lastName, phoneNum])
 
     const editDetail = async () => {
         setEditable(false)
@@ -62,7 +61,7 @@ export default function ProfileScreen() {
                 "Content-Type": "application/json",
             },
             body: JSON.stringify({
-                // first_name: firstName,
+                // first_name: userName,
                 // last_name: lastName,
                 // email: email,
                 // phone_number: phoneNum,
@@ -87,14 +86,14 @@ export default function ProfileScreen() {
                 inputMode="text"
                 label="First name"
                 textContentType="givenName"
-                value={firstName}
+                value={userName}
                 editable={editable}
                 textColor={editable ? "#222" : "#999"}
-                onChangeText={setFirstName}
+                onChangeText={setUserName}
                 outlineStyle={{ borderWidth: 0.7 }}
                 style={styles.textInput}
             />
-            <TextInput
+            {/* <TextInput
                 mode="outlined"
                 inputMode="text"
                 label="Last name"
@@ -105,7 +104,7 @@ export default function ProfileScreen() {
                 onChangeText={setLasttName}
                 outlineStyle={{ borderWidth: 0.7 }}
                 style={styles.textInput}
-            />
+            /> */}
             <TextInput
                 mode="outlined"
                 inputMode="tel"

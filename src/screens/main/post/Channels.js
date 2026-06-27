@@ -19,7 +19,7 @@ const TiltedDots = ({ onPress }) => {
 const RenderItem = ({ channel, navigation }) => {
     return (
         <Pressable style={styles.ChannelCard} onPress={() => { navigation.navigate("viewer", channel) }}>
-            <Image source={{ uri: "https://img-s-msn-com.akamaized.net/tenant/amp/entityid/BB1msFQx?w=0&h=0&q=60&m=6&f=jpg&u=t" }} style={{ width: 60, height: 60, borderRadius: 50 }} />
+            <Image source={{ uri: channel.img }} style={{ width: 60, height: 60, borderRadius: 50 }} />
             <View style={{ flex: 1, height: 60, marginLeft: 10, backgroundColor: "", justifyContent: "center" }}>
                 <Text style={{ fontSize: 16, fontWeight: '600' }}>{channel.name}</Text>
                 <View style={{ flexDirection: 'row', backgroundColor: "" }}>
@@ -35,7 +35,7 @@ const channels = [
     {
         _id: "101",
         name: "Tunde_1",
-        thumbnail: "https://cdn.example.com/thumbnails/discovery.jpg",
+        img: "https://img-s-msn-com.akamaized.net/tenant/amp/entityid/BB1msFQx?w=0&h=0&q=60&m=6&f=jpg&u=t",
         description: "Explore the wonders of science, nature, and technology with Discovery Channel.",
         streamUrl: "http://10.23.62.152:8889/cam2",
         isLive: true
@@ -43,16 +43,16 @@ const channels = [
     {
         _id: "102",
         name: "grind and grind",
-        thumbnail: "https://cdn.example.com/thumbnails/hbo.jpg",
+        img: "https://img-s-msn-com.akamaized.net/tenant/amp/entityid/BB1msFQx?w=0&h=0&q=60&m=6&f=jpg&u=t",
         description: "HBO brings you award-winning series, movies, and exclusive content.",
-        streamUrl: "https://stream.example.com/hbo.m3u8",
+        streamUrl: "http://10.125.253.133:8000/live/test.flv",
     },
     {
         _id: "103",
         name: "CNN",
-        thumbnail: "https://cdn.example.com/thumbnails/cnn.jpg",
+        img: "https://img-s-msn-com.akamaized.net/tenant/amp/entityid/BB1msFQx?w=0&h=0&q=60&m=6&f=jpg&u=t",
         description: "Stay updated with the latest world and local news from CNN.",
-        streamUrl: "https://stream.example.com/cnn.m3u8",
+        streamUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',
     }
 ]
 
@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
         width: "80%",
         flexDirection: 'row',
         // flex: 1,
-        marginStart: 2,
+        marginStart: 9,
         marginEnd: "auto",
         paddingStart: 8,
         backgroundColor: '#ccc',
@@ -137,5 +137,5 @@ const styles = StyleSheet.create({
         paddingHorizontal: 4,
         alignItems: "center",
         margin: 10,
-        },
+    },
 })

@@ -83,7 +83,6 @@ export default function AddDomain({ navigation }) {
         } else if (res.success === false) {
             showSnackBar(res.message)
         } else if (res.success === true) {
-            console.log(JSON.stringify(res.data, null, 2))
             realm.write(() => {
                 realm.create("Data", { id: new BSON.ObjectId(), ...res.data })
                 realm.create("Sector", res.sector)
