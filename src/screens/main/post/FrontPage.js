@@ -13,6 +13,7 @@ export default function FrontPage({ navigation, route }) {
 	const postsQuery = useInfinitePosts({
 		enabled: true,
 	});
+	
 	return (
 		<>
 			<View style={styles.top}>

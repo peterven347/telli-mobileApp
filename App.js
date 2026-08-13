@@ -2,11 +2,10 @@
 import React, { useEffect, useRef, useState } from "react"
 import Ion from "react-native-vector-icons/Ionicons"
 import Mci from 'react-native-vector-icons/MaterialCommunityIcons'
-import SplashScreen from 'react-native-splash-screen'
 import * as Keychain from "react-native-keychain"
 import notifee from '@notifee/react-native';
-import { install } from "react-native-quick-crypto"
 import { AppState, I18nManager, Linking, PermissionsAndroid, Platform, StyleSheet, View } from "react-native"
+import { install } from "react-native-quick-crypto"
 import { getApp } from '@react-native-firebase/app'
 import { getMessaging, onMessage, requestPermission } from '@react-native-firebase/messaging'
 import { PaperProvider } from "react-native-paper"
@@ -15,9 +14,10 @@ import { NavigationContainer } from '@react-navigation/native'
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context"
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
-import { useToken } from "./src/store/useStore"
-import getContacts from "./utils/getContacts"
-import linking from "./utils/linking"
+import { useToken, useSettings } from "./src/store/useStore"
+import { initSocket } from "./src/apis/socket"
+import getContacts from "./src/utils/getContacts"
+import linking from "./src/utils/linking"
 import SnackBarView from "./src/components/SnackBarView"
 
 import Login from "./src/screens/auth/Login"
@@ -29,6 +29,8 @@ import ProfileScreen from "./src/screens/main/ProfileScreen"
 import Post from "./src/screens/main/PostScreen"
 import Temp from "./src/screens/main/Temp"
 
+import { navigationRef } from "./navigationRef";
+
 I18nManager.allowRTL(true)
 const Stack = createNativeStackNavigator()
 const Tab = createBottomTabNavigator()
@@ -37,20 +39,9 @@ install();
 const requestPermissions = async () => {
 	await notifee.requestPermission()
 	if (Platform.OS === 'android') {
-		const notificationsGranted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS)
 		const contactsGranted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_CONTACTS)
-		if (!notificationsGranted) {
-			await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS)
-		}
 		if (contactsGranted) {
 			getContacts()
-		} else {
-			const result = await PermissionsAndroid.request(
-				PermissionsAndroid.PERMISSIONS.READ_CONTACTS
-			);
-			if (result === PermissionsAndroid.RESULTS.GRANTED) {
-				getContacts();
-			}
 		}
 	}
 }
@@ -105,18 +96,25 @@ function AppContent() {
 	const messaging = getMessaging(getApp())
 	const appState = useRef(AppState.currentState);
 	const { accessToken } = useToken()
+	const { chatTabActive, postTabActive, gameTabActive, tempTabActive } = useSettings()
 	const [refreshToken, setRefreshToken] = useState(null)
 
 	useEffect(() => {
-		const hideSplashScreen = async () => {
-			await requestPermission(messaging)
-			const _refreshToken = await Keychain.getGenericPassword({ service: "refreshToken" })
-			setRefreshToken(_refreshToken)
-			SplashScreen.hide()
-		}
-		hideSplashScreen()
-		requestPermissions()
-	}, [])
+		const init = async () => {
+			if (!useSettings.persist.hasHydrated) {
+				await new Promise((resolve) => useSettings.persist.onFinishHydration(resolve));
+			}
+			// SplashScreen.hide();
+			// await requestPermission(messaging);
+			const refreshToken = await Keychain.getGenericPassword({
+				service: "refreshToken",
+			});
+			setRefreshToken(refreshToken);
+			await initSocket();
+		};
+		init();
+		requestPermissions();
+	}, []);
 
 	useEffect(() => {
 		const subscription = AppState.addEventListener('change', async nextAppState => {
@@ -144,12 +142,9 @@ function AppContent() {
 					flex: 1,
 					backgroundColor: "#3399",
 					paddingTop: insets.top,
-					paddingBottom: insets.bottom,
-					paddingLeft: insets.left,
-					paddingRight: insets.right,
 				}}
 			>
-				<NavigationContainer linking={linking}>
+				<NavigationContainer linking={linking} ref={navigationRef} style={{}}>
 					{
 						accessToken ?
 							<Tab.Navigator
@@ -158,7 +153,7 @@ function AppContent() {
 									tabBarShowLabel: false,
 									tabBarIconStyle: { marginTop: 6 },
 									tabBarItemStyle: {},
-									tabBarStyle: { borderTopWidth: 0, zIndex: 1, position: "absolute" },
+									tabBarStyle: { borderTopWidth: 0, position: "absolute" },
 									tabBarIcon: ({ focused }) => renderTabIcon(route, focused),
 									tabBarVisibilityAnimationConfig: {
 										hide: {
@@ -177,10 +172,10 @@ function AppContent() {
 									),
 								})}
 							>
-								<Tab.Screen name="a" component={Temp} />
-								<Tab.Screen name="chat" component={ChatScreen} />
-								<Tab.Screen name="post" component={Post} />
-								<Tab.Screen name="game" component={GameScreen} />
+								{tempTabActive && <Tab.Screen name="a" component={Temp} />}
+								{chatTabActive && <Tab.Screen name="chat" component={ChatScreen} />}
+								{postTabActive && <Tab.Screen name="post" component={Post} />}
+								{gameTabActive && <Tab.Screen name="game" component={GameScreen} />}
 								<Tab.Screen name="profile" component={ProfileScreen} />
 							</Tab.Navigator>
 							:

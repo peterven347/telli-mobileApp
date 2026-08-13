@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import { url } from '../../../apis/socket';
 import { likePost } from "../../../apis/post.api";
-import { postDate } from '../../../../utils/dateFormats';
+import { postDate } from '../../../utils/dateFormats';
 import MemoizedImage from "./MemoizedImage";
 
 const POST_URL = url + "/post"

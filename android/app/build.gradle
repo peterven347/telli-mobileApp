@@ -3,6 +3,7 @@ apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 apply plugin: "com.google.gms.google-services"
 
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
@@ -20,7 +21,7 @@ react {
 
     /* Variants */
     //   The list of variants to that are debuggable. For those we're going to
-    //   skip the bundling of the JS bundle and the assets. Default is 'debug', 'debugOptimized'.
+    //   skip the bundling of the JS bundle and the assets. Default is "debug", "debugOptimized".
     //   If you add flavors like lite, prod, etc. you'll have to list your debuggableVariants.
     // debuggableVariants = ["liteDebug", "liteDebugOptimized", "prodDebug", "prodDebugOptimized"]
 
@@ -63,8 +64,8 @@ def enableProguardInReleaseBuilds = true
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
  *
+ * For example, to use the international variant, you can use:
  * `def jscFlavor = io.github.react-native-community:jsc-android-intl:2026004.+`
-
  *
  * The international variant includes ICU i18n library and necessary data
  * allowing to use e.g. `Date.toLocaleString` and `String.localeCompare` that
@@ -93,19 +94,6 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
-        release {
-            if (project.hasProperty('MYAPP_UPLOAD_STORE_FILE')) {
-                // storeFile file(MYAPP_UPLOAD_STORE_FILE)
-                // storePassword MYAPP_UPLOAD_STORE_PASSWORD
-                // keyAlias MYAPP_UPLOAD_KEY_ALIAS
-                // keyPassword MYAPP_UPLOAD_KEY_PASSWORD
-
-                storeFile file('my-upload-key.keystore')
-                storePassword System.console().readLine("\nKeystore password: ")
-                keyAlias System.console().readLine("\nAlias: ")
-                keyPassword System.console().readLine("\nAlias password: ")
-            }
-        }
     }
     buildTypes {
         debug {
@@ -125,18 +113,13 @@ dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
     implementation "com.google.firebase:firebase-messaging:23.4.1"
-    // implementation 'com.github.NodeMedia:NodeMediaClient-Android:4.0.11'
     implementation "com.github.pedroSG94.RootEncoder:library:2.6.6"
-    
+
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
     } else {
         implementation jscFlavor
     }
 }
-
-// project.ext.vectoricons = [
-//     iconFontNames: [ 'MaterialIcons.ttf', 'EvilIcons.ttf' ] // Specify font files
-// ]
 
 apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")

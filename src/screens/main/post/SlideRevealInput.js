@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { View, Animated, TouchableOpacity, TextInput as RNTextInput, StyleSheet, Text, Keyboard } from 'react-native';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import Mi from 'react-native-vector-icons/MaterialIcons';
 
 const SlideRevealInput = ({
     onChangeText = () => { },
@@ -90,10 +90,11 @@ const SlideRevealInput = ({
                     onPress={() => {!isExpanded && toggleExpand()}}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
-                    <MaterialIcons
+                    <Mi
                         name={"search"}
                         size={26}
                         color={"#66b"}
+                        style={{marginTop: 8}}
                     />
                 </TouchableOpacity>
             </Animated.View>
@@ -111,7 +112,7 @@ const SlideRevealInput = ({
                     onPress={toggleExpand}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
-                    <MaterialIcons
+                    <Mi
                         name="close"
                         size={20}
                         color={"#66b"}

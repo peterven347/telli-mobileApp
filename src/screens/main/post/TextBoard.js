@@ -9,7 +9,7 @@ import Mci from "react-native-vector-icons/MaterialCommunityIcons";
 import Oct from "react-native-vector-icons/Octicons";
 import Sli from "react-native-vector-icons/SimpleLineIcons";
 import { useCreateComment, useCreatePost } from "../../../apis/post.api";
-import showSnackBar from '../../../../utils/snackBar';
+import showSnackBar from '../../../utils/snackBar';
 
 const { width } = Dimensions.get('window');
 

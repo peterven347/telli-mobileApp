@@ -4,8 +4,8 @@ import { Avatar, Searchbar } from 'react-native-paper';
 import { useChatBoxSectorId, useDelegateContact, useDomain, useToken } from '../../../../store/useStore';
 import { refreshAccessToken } from '../../../../apis/chat.api';
 import { url } from '../../../../apis/socket';
-import { country_dial_codes } from '../../../../../utils/country-dial-codes';
-import getContacts from '../../../../../utils/getContacts';
+import countries from '../../../../utils//dial_codes_and_flags.json';
+import getContacts from '../../../../utils/getContacts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import { useQuery, useRealm } from '@realm/react';
@@ -25,8 +25,8 @@ const selectContact = async (item, selected, setSelected, scrollRef) => {
 
 const cleanPhoneNumber = (input) => {
     const number = input.trim();
-    for (let i of country_dial_codes) {
-        if (number.startsWith(i)) {
+    for (let i of countries) {
+        if (number.startsWith(i.dial_code)) {
             return number.replace(i, '').replace(/\D/g, '')
         }
     }
@@ -66,7 +66,7 @@ const RenderItem = memo((
             });
         } else {
             realm.write(() => {
-                realm.create("Sector", { _id: contact?._id, domain_id: "ccccccc", title: title, status: "private", img: contact?.img, publicKey: contact?.publicKey })
+                realm.create("Sector", { _id: contact?._id, domain_id: "ccccccc", title: title, status: "private", publicKey: contact?.publicKey })
             })
             navigation.reset({
                 index: 0,
@@ -80,15 +80,13 @@ const RenderItem = memo((
             {item.phoneNumbers.map(i =>
                 <TouchableOpacity activeOpacity={0.5} onPress={() => { isChat ? createChat(i) : selectContact(item, selected, setSelected, scrollRef) }} key={item.recordID} style={styles.contact}>
                     {
-                        cacheContact.find(j => j.number == i)?.img ?
-                            <Avatar.Image size={42} source={{ uri: `${url}/files/domainLogo/${cacheContact.find(j => j.number == i).img}` }} />
-                            : <Avatar.Text size={42} color={isSelected ? "#4CAF50" : ""} label={item.displayName.slice(0, 1).toUpperCase()} />
-
+                        <Avatar.Image size={42} source={{ uri: `${url}/chat/sector_img/${cacheContact.find(j => j.number == i)._id}`, headers: { Authorization: "Bearer " + "accessToken" } }}
+                        />
+                        // : <Avatar.Text size={42} color={isSelected ? "#4CAF50" : ""} label={item.displayName.slice(0, 1).toUpperCase()} />
                     }
                     <View>
                         <Text style={{ color: isSelected ? "#81C784" : "" }}>{item.displayName}</Text>
                         <Text style={{ color: isSelected ? "#81C784" : "" }}>{i}</Text>
-                        {/* <Text style={{ color: isSelected ? "#81C784" : "" }}>{JSON.stringify(item)}</Text> */}
                     </View>
                 </TouchableOpacity>
             )}
@@ -96,7 +94,7 @@ const RenderItem = memo((
     )
 })
 
-const ListHeaderComponentx = memo(({ selected, setSelected, scrollRef }) => {
+const ListHeaderComponentx = memo(({ selected, setSelected, cacheContact, scrollRef }) => {
     return (
         <View style={{ width: "100%", backgroundColor: "#fff", flexDirection: "row", justifyContent: "flex-start", alignItems: "flex-start" }}>
             <ScrollView
@@ -111,7 +109,8 @@ const ListHeaderComponentx = memo(({ selected, setSelected, scrollRef }) => {
                     <TouchableOpacity key={item.recordID} activeOpacity={0.6} style={{ paddingTop: 16 }} onPress={() => { selectContact(item, selected, setSelected) }}>
                         {item.phoneNumbers.map(i =>
                             <View key={item.recordID} style={{ justifyContent: "center", alignItems: "center", marginHorizontal: 16 }}>
-                                <Avatar.Text size={52} label={item.displayName.slice(0, 1).toUpperCase()} />
+                                {/* <Avatar.Text size={52} label={item.displayName.slice(0, 1).toUpperCase()} /> */}
+                                <Avatar.Image size={52} source={{ uri: `${url}/chat/sector_img/${cacheContact.find(j => j.number == i)._id}`, headers: { Authorization: "Bearer " + "accessToken" } }}/>
                                 <View>
                                     <Text> {item.displayName.length > 15
                                         ? item.displayName.substring(0, 9) + '...'
@@ -154,11 +153,11 @@ export default function AddContacts({ navigation, route }) {
 
     const sectorsInContacts = useQuery("Sector").filtered("domain_id == $0", "ccccccc").map(i => i._id)
     const verifyNumbers = async () => {
-        const prevRaw = await AsyncStorage.getItem("valid-contact");
+        const prevRaw = await AsyncStorage.getItem("valid-contact") || `[]`;
         setLoading(true)
         try {
-            const old = JSON.parse(prevRaw).map(i => i.number)
-            const neww = [...new Set(contactList.map(i => i.phoneNumbers).flat())]
+            const oldList = JSON.parse(prevRaw).map(i => i.number)
+            const newList = [...new Set(contactList.map(i => i.phoneNumbers).flat())]
             const httpCall = await fetch(`${url}/user/verify-numbers`, {
                 method: "POST",
                 headers: {
@@ -166,11 +165,12 @@ export default function AddContacts({ navigation, route }) {
                     Authorization: "Bearer " + accessToken,
                 },
                 body: JSON.stringify({
-                    phoneNumbers: (detectChanges(old, neww)).added
-                    // phoneNumbers: [...new Set(contactList.map(i => i.phoneNumbers).flat())]
+                    // phoneNumbers: (detectChanges(oldList, newList)).added
+                    phoneNumbers: [...new Set(contactList.map(i => i.phoneNumbers).flat())]
                 })
             })
             const res = await httpCall.json()
+            console.log(res)
             if (res.exp) {
                 let accessToken_ = await refreshAccessToken(url, accessToken)
                 if (accessToken_) {
@@ -178,7 +178,8 @@ export default function AddContacts({ navigation, route }) {
                 }
             } else if (res.success === true) {
                 const prev = prevRaw ? JSON.parse(prevRaw) : [];
-                const merged = [...new Set([...prev, ...res.data])];
+                const merged = res.data;
+                // const merged = [...new Set([...prev, ...res.data])];
                 setCacheContact(merged)
                 // setCacheContact([...new Set(contactList.map(i => i.phoneNumbers).flat())])
                 const jsonValue = JSON.stringify(merged);
@@ -198,23 +199,8 @@ export default function AddContacts({ navigation, route }) {
             const savedContactHash = await AsyncStorage.getItem("contacts-hash")
             const prevRaw = await AsyncStorage.getItem("valid-contact");
             setCacheContact(JSON.parse(prevRaw) || [])
-            if (contactHash === "" && Platform.OS === "android") {
-                const req = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_CONTACTS)
-                if (req === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
-                    Alert.alert(
-                        'Permission required',
-                        'Telli needs access to your contact to continue.',
-                        [
-                            { text: 'Cancel', style: 'cancel', onPress: () => navigation.goBack() },
-                            { text: 'Open Settings', onPress: () => Linking.openSettings() },
-                        ],
-                    );
-                } else {
-                    getContacts()
-                }
-            }
-            // if (true) {
-            if (contactHash !== "" && contactHash !== savedContactHash) {
+            if (true) {
+            // if (contactHash !== "" && contactHash !== savedContactHash) {
                 verifyNumbers()
             } else {
                 setCompleted(true)
@@ -240,9 +226,29 @@ export default function AddContacts({ navigation, route }) {
         }
     }, [contactList])
 
-    //checks for user leaving the app to grant permission on mount
+    const reqPermission = async () => {
+        if (Platform.OS === "android") {
+            const req = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_CONTACTS)
+            if (req === PermissionsAndroid.RESULTS.GRANTED) {
+                await getContacts()
+                LoadContacts()
+            } else if (req === PermissionsAndroid.RESULTS.DENIED) {
+                navigation.goBack()
+            } else if (req === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
+                Alert.alert(
+                    'Permission required',
+                    'Telli needs access to your contact to continue.',
+                    [
+                        { text: 'Cancel', style: 'cancel', onPress: () => navigation.goBack() },
+                        { text: 'Open Settings', onPress: () => Linking.openSettings() },
+                    ],
+                );
+            }
+        }
+    }
+
     useEffect(() => {
-        LoadContacts()
+        reqPermission()
         const subscription = AppState.addEventListener('change', async nextAppState => {
             if (appState.current.match(/inactive|background/) && nextAppState === 'active') {
                 const granted = await PermissionsAndroid.check(
@@ -250,6 +256,7 @@ export default function AddContacts({ navigation, route }) {
                 );
                 if (granted) {
                     await getContacts();
+                    LoadContacts()
                 }
             }
             appState.current = nextAppState;
@@ -265,8 +272,11 @@ export default function AddContacts({ navigation, route }) {
             <View style={{ height: height / 2.5, justifyContent: "flex-end", backgroundColor: "", }}>
                 {
                     loading ? <ActivityIndicator size={46} /> :
-                        !completed && cacheContact?.length === 0 ? <Text style={{ textAlign: "center" }}>An error occured, try again later.</Text> :
-                            completed && cacheContact?.length === 0 ? <Text style={{ textAlign: "center" }}>No Contacts found</Text> :
+                        !completed && cacheContact?.length === 0 ?
+                            <Text style={{ textAlign: "center" }}>An error occured, <Text style={{ backgroundColor: "#66b", padding: 6 }} onPress={verifyNumbers}>try again later.</Text></Text>
+                            :
+                            completed && cacheContact?.length === 0 ? <Text style={{ textAlign: "center" }}>No Contacts found</Text>
+                                :
                                 cacheContact?.length >= 1 ? <Text style={{ textAlign: "center" }}>Not Found</Text> :
                                     null
                 }
@@ -283,17 +293,14 @@ export default function AddContacts({ navigation, route }) {
                 inputStyle={{ paddingBottom: 24, color: "#444" }}
                 style={styles.searchBarStyle}
             />
-            <ListHeaderComponentx selected={selected} setSelected={setSelected} scrollRef={scrollRef} />
+            <ListHeaderComponentx selected={selected} setSelected={setSelected} cacheContact={cacheContact} scrollRef={scrollRef} />
             <FlatList
-                // removeClippedSubviews={false}// remove
-                extraData={cacheContact}
-                data={
-                    matchCheck == "" ?
-                        contactList.filter(i => i.phoneNumbers.some(j => cacheContact?.some(k => k.number === j))).sort((a, b) => a.displayName.localeCompare(b.displayName))
-                        :
-                        contactList.filter(i => i.phoneNumbers.some(j => cacheContact?.includes(j))).sort((a, b) => a.displayName.localeCompare(b.displayName))
-                            .filter(i => i.displayName?.toUpperCase().substr(i.displayName.toUpperCase()
-                                .indexOf(matchCheck), matchCheck.length) == matchCheck)
+                // extraData={cacheContact}
+                data={matchCheck == ""
+                    ? contactList.filter(i => i.phoneNumbers.some(j => cacheContact?.some(k => k.number === j))).sort((a, b) => a.displayName.localeCompare(b.displayName))
+                    : contactList.filter(i => i.phoneNumbers.some(j => cacheContact?.includes(j))).sort((a, b) => a.displayName.localeCompare(b.displayName))
+                        .filter(i => i.displayName?.toUpperCase().substr(i.displayName.toUpperCase()
+                            .indexOf(matchCheck), matchCheck.length) == matchCheck)
                 }
                 keyExtractor={(item) => item.recordID}
                 initialNumToRender={50}

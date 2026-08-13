@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { ActivityIndicator, Alert, Image, ImageBackground, Modal, StatusBar, StyleSheet, Text, useWindowDimensions, View, } from "react-native";
 import { WebView } from "react-native-webview";
 import Orientation from "react-native-orientation-locker";
+import { Portal } from "react-native-paper";
 
 export default function GameWebView({ navigation, route }) {
     const { width, height } = useWindowDimensions()
@@ -21,12 +22,7 @@ export default function GameWebView({ navigation, route }) {
     //https://www.mo4tech.com/react-native-modal-component-android-overrides-the-status-bar.html
 
     return (
-        <Modal visible statusBarTranslucent navigationBarTranslucent={!true} onRequestClose={() => navigation.goBack()}>
-            <StatusBar
-                hidden
-                animated
-                showHideTransition={"slide"}
-            />
+        <Portal onRequestClose={() => navigation.goBack()}>
             <WebView
                 style={{ flex: 1 }}
                 originWhitelist={["*"]}
@@ -63,12 +59,13 @@ export default function GameWebView({ navigation, route }) {
                     event.grant(event.resources);
                 }}
             />
-        </Modal>
+        </Portal>
     );
 }
 
 const styles = StyleSheet.create({
     loadingView: {
+        flex: 1,
         justifyContent: "center",
         alignItems: "center",
     },

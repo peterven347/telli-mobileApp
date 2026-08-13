@@ -4,21 +4,26 @@
 
 import 'react-native-gesture-handler';
 import 'react-native-get-random-values';
-import notifee from '@notifee/react-native';
+import * as Keychain from "react-native-keychain"
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Crypto from "react-native-quick-crypto";
+import notifee, { AndroidGroupAlertBehavior, AndroidImportance, AndroidCategory, EventType } from '@notifee/react-native';
 import Realm, { BSON } from 'realm';
 import { Alert, AppRegistry } from 'react-native';
 import { getApp } from '@react-native-firebase/app';
-import { getMessaging, onMessage, onNotificationOpenedApp, setBackgroundMessageHandler } from '@react-native-firebase/messaging';
+import { getMessaging, getInitialNotification, onMessage, onNotificationOpenedApp, setBackgroundMessageHandler } from '@react-native-firebase/messaging';
+import { url, socketEmit } from './src/apis/socket';
+import { schemas } from './src/db/schema';
+import { isSameDay } from './src/utils/isSameDay';
+import { createChat } from './src/utils/createChat';
+import { decrypt } from './src/utils/decrypt';
+import { findContactByPhoneNumber } from './src/utils/findContactByPhoneNumber';
 import { name as appName } from './app.json';
 import App from './App';
-import { url } from './src/apis/socket';
-import { schemas } from './src/db/schema';
-import { createChat } from './utils/createChat';
-import { isSameDay } from './utils/isSameDay';
-import * as Keychain from "react-native-keychain"
-import Crypto from "react-native-quick-crypto";
-import { socketEmit } from './src/apis/socket';
+import { navigationRef } from './navigationRef';
+import { useCallStore } from './src/store/useStore';
 
+const messaging = getMessaging(getApp());
 const {
     randomBytes,
     createCipheriv,
@@ -26,174 +31,258 @@ const {
     publicEncrypt,
     privateDecrypt,
 } = Crypto;
-
-const messaging = getMessaging(getApp());
-
-const loadKey = async () => {
-    const credentials = await Keychain.getGenericPassword({
-        service: "com.telli.keys",
-    });
-
-    if (credentials) {
-        return credentials.password.replace(/\\n/g, "\n");
-    }
+const midnightTimestamp = () => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
 };
 
-const decrypt = async (encryptedString) => {
-    try {
-        const privateKey = await loadKey();
-        if (!privateKey) {
-            throw new Error("Keys not found");
-        }
 
-        if (!encryptedString) {
-            return;
-        }
+const displayNotification = async (message) => {
+    const groupId = message.title
 
-        // Decode payload string
-        const payload = JSON.parse(
-            Buffer.from(encryptedString, "base64").toString("utf8")
-        );
-
-        const { encryptedKey, iv, data } = payload;
-
-        // Decrypt AES key
-        const aesKey = privateDecrypt(
-            privateKey,
-            Buffer.from(encryptedKey, "base64")
-        );
-
-        // Decrypt data
-        const decipher = createDecipheriv(
-            "aes-256-cbc",
-            aesKey,
-            Buffer.from(iv, "base64")
-        );
-
-        let decrypted = decipher.update(data, "base64", "utf8");
-        decrypted += decipher.final("utf8");
-        return decrypted
-
-    } catch (error) {
-        console.log("Decrypt error:", error);
-    }
-};
-
-async function displayNotification(message) {
     await notifee.displayNotification({
-        id: `msg-${Date.now()}`,
+        id: `${groupId}_summary`,
         title: message.title ?? "New message",
         body: message.body ?? "open telli",
         android: {
-            channelId: "chat",
-            largeIcon: `${url}/chat/sector_img/${message.img}.jpg`,
-            smallIcon: 'splashscreen',
-            color: "#6666BB",
+            channelId: "chats",
+            groupId: groupId,
+            groupSummary: true,
+            groupAlertBehavior: AndroidGroupAlertBehavior.SUMMARY,
+            // circularLargeIcon: true,
+            // largeIcon: `${url}/chat/sector_img/${message.img}.jpg`,
+            // smallIcon: 'splashscreen',
+            // color: "#6666BB",
             pressAction: {
                 id: 'chat',
             },
-            groupId: `${message.title}`,
+        },
+    });
+
+    await notifee.displayNotification({
+        title: message.title ?? "New message",
+        body: message.body ?? "open telli",
+        android: {
+            channelId: 'chats',
+            groupId: groupId,
+            groupAlertBehavior: AndroidGroupAlertBehavior.SUMMARY,
+            circularLargeIcon: true,
+            largeIcon: `${url}/chat/sector_img/${message.img}.jpg`,
+            smallIcon: 'splashscreen',
+            color: "#6666BB",
+            timestamp: Date.now(),
+            showTimestamp: true,
+        },
+        ios: {
+            threadId: groupId
         },
     });
 };
 
+const displayCallNotification = async (caller) => {
+    await notifee.displayNotification({
+        id: `call-${caller.id}`,
+        title: `Incoming call`,
+        body: caller.name,
+        data: {
+            roomId: caller.roomId,
+            arg: caller.arg
+        },
+        android: {
+            channelId: 'calls',
+            category: AndroidCategory.CALL,
+            importance: AndroidImportance.HIGH,
+            circularLargeIcon: true,
+            smallIcon: 'splashscreen',
+            color: "#6666BB",
+            largeIcon: `${url}/chat/sector_img/${caller.id}.jpg`,
+            fullScreenAction: {
+                id: 'default',
+            },
+            fullScreenIntent: true,
+            actions: [
+                {
+                    title: '<font color="#FF3B30"><b>Decline</b></font>',
+                    icon: 'ic_decline',
+                    pressAction: { id: 'decline' }
+                },
+                {
+                    title: '<font color="#34C759"><b>Answer</b></font>',
+                    icon: 'ic_answer',
+                    pressAction: {
+                        id: 'answer',
+                        launchActivity: 'default'
+                    },
+                },
+            ],
+            autoCancel: false,
+            ongoing: true,
+            loopSound: true
+        },
+    });
+}
+
+async function handleAnswerCall(notification) {
+    await notifee.cancelNotification(notification.id);
+    await AsyncStorage.setItem("pendingCallData", JSON.stringify(notification.data));
+    if (navigationRef.isReady()) {
+        navigationRef.navigate('peerCall');
+    }
+}
+
+async function handleDeclineCall(notification) {
+    await notifee.cancelNotification(notification.id);
+    // signal decline
+    // e.g. socket.emit('call-declined', { roomId, callerId });
+}
+
 notifee.onForegroundEvent(({ type, detail }) => {
-    console.log("onForegroundEvent")
-    switch (type) {
-        case type.PRESS:
-            console.log('Notification pressed in foreground');
-            console.log(detail.notification);
-            // Navigate here if needed
-            break;
-        case type.DISMISSED:
-            console.log('Notification dismissed');
-            break;
+    if (detail.pressAction?.id === 'answer') {
+        console.log(1)
+    }
+    if (detail.pressAction?.id === 'decline') {
+        notifee.cancelNotification(detail.notification.id);
+        console.log(2)
+        // send decline signal to caller
     }
 });
 
 notifee.onBackgroundEvent(async ({ type, detail }) => {
-    console.log("onBackgroundEvent")
-    const realm = await Realm.open({ schema: schemas });
+    const { notification, pressAction } = detail;
+    if (type === EventType.ACTION_PRESS) {
 
-    // realm.write(() => {
-    //     realm.create('Message', {
-    //         id: detail.notification.data.id,
-    //         text: detail.notification.data.text,
-    //     });
-    // });
-
-    realm.close();
-    if (type === EventType.PRESS) {
-        console.log('Notification pressed in background');
-        console.log(detail.notification);
-        // Store navigation intent if needed
+        if (pressAction.id === 'answer') {
+            await handleAnswerCall(notification);
+        } else if (pressAction.id === 'decline') {
+            await handleDeclineCall(notification);
+        }
     }
 });
 
 onMessage(messaging, async remoteMessage => {
+    console.log("fbm on")
     const realm = await Realm.open({ schema: schemas });
-    const { buf, time, _id, streamKey, redisId, creator_number } = remoteMessage.data
-    const encryptedBase64 = buf;
-    if (!encryptedBase64) return;
-    const encryptedBuffer = Buffer.from(
-        encryptedBase64,
-        "base64"
-    );
-    const decrypted = await decrypt(encryptedBase64);
-    const message = JSON.parse(decrypted)
-    if (message.uri) {
-        // downloadFile(`${url}/chat/${message.name}`, message.name)
-    }
+    const { buf, creator_number, _id, redisId, streamKey, time } = remoteMessage.data
 
-    const sectorsInContacts = realm.objectForPrimaryKey('Sector', message.sector_id);
-    if (!sectorsInContacts) {
+    if (!buf) return;
+    const decrypted = await decrypt(buf);
+    const message = JSON.parse(decrypted)
+
+    // if (message.uri) {
+    //     downloadFile(`${url}/chat/${message.name}`, message.name)
+    // }
+
+    const sector = realm.objectForPrimaryKey('Sector', message.creator_id);
+    if (!sector) {
+        const title = await findContactByPhoneNumber(creator_number)
         createChat(creator_number, { ...message })
-        displayNotification({ title: creator_number, body: message.note, img: message.creator_id })
+        displayNotification({ title: title, body: message.note, img: message.creator_id })
     } else {
-        // realm.write(() => {
-        // const sector = realm.objectForPrimaryKey("Sector", message.sector_id);
-        // if (!isSameDay(sector.time)) {
-        //     realm.create("Data", { id: new BSON.ObjectId(), domain_id: message.domainId, sector_id: message.sector_id, creator_id: "user", createdAt: midnightTimestamp(), dateInfo: "true" })
-        // }
-        // realm.create("Data", { _id: _id, ...message })
-        // if (sector) {
-        //     sector.time = time
-        //     // sector.unread = chatBoxSectorId === sector._id ? sector?.unread ?? 0 : (sector?.unread ?? 0) + 1
-        // }
-        // const domain = realm.objectForPrimaryKey("Domain", "ccccccc");
-        // if (domain) {
-        //     domain.time = Date.now()
-        // }
-        // })
-        displayNotification({ title: sectorsInContacts.title, body: message.note, img: message.creator_id })
+        realm.write(() => {
+            if (!isSameDay(sector.time)) {
+                realm.create("Data", { id: new BSON.ObjectId(), type: "date-info", domain_id: message.domain_id, sector_id: message.creator_id, creator_id: message.creator_id, createdAt: midnightTimestamp() })
+            }
+            realm.create("Data", { ...message, sector_id: message.creator_id, _id: _id, id: new BSON.ObjectId(message.id) })
+            if (sector) {
+                sector.time = Number(time)
+                sector.unread = sector.unread + 1
+            }
+            const domain = realm.objectForPrimaryKey("Domain", message.domain_id);
+            if (domain) {
+                domain.time = Date.now()
+            }
+        })
+        displayNotification({ title: sector.title, body: message.note, img: message.creator_id })
     }
     socketEmit("ackMessages", { streamKey, ids: [redisId] })
+    // realm.close()
+});
+
+setBackgroundMessageHandler(messaging, async remoteMessage => {
+    const realm = await Realm.open({ schema: schemas });
+    const ACTION = remoteMessage.data.ACTION
+    if (ACTION === "direct-message") {
+        const { buf, creator_number, _id, redisId, streamKey, time } = remoteMessage.data
+        if (!buf) return;
+        const decrypted = await decrypt(buf);
+        const message = JSON.parse(decrypted)
+        const sector = realm.objectForPrimaryKey('Sector', message.creator_id);
+        if (!sector) {
+            const title = await findContactByPhoneNumber(creator_number)
+            createChat(creator_number, { ...message })
+            displayNotification({ title: title, body: message.note, img: message.creator_id })
+        } else {
+            realm.write(() => {
+                if (!isSameDay(sector.time)) {
+                    realm.create("Data", { id: new BSON.ObjectId(), type: "date-info", domain_id: message.domain_id, sector_id: message.creator_id, creator_id: message.creator_id, createdAt: midnightTimestamp() })
+                }
+                realm.create("Data", { ...message, sector_id: message.creator_id, _id: _id, id: new BSON.ObjectId(message.id) })
+                if (sector) {
+                    sector.time = Number(time)
+                    sector.unread = sector.unread + 1
+                }
+                const domain = realm.objectForPrimaryKey("Domain", message.domain_id);
+                if (domain) {
+                    domain.time = Date.now()
+                }
+            })
+            displayNotification({ title: sector.title, body: message.note, img: message.creator_id })
+        }
+        socketEmit("ackMessages", { streamKey, ids: [redisId] })
+    }
+    if (ACTION === "join-call") {
+        console.log( remoteMessage.data)
+        const { roomId, creatorId, arg } = remoteMessage.data
+        const sector = realm.objectForPrimaryKey("Sector", creatorId)
+        console.log({ name: sector.title, id: creatorId, roomId, arg })
+        displayCallNotification({ name: sector.title, id: creatorId, roomId, arg })
+    }
+    // realm.close()
 });
 
 onNotificationOpenedApp(messaging, async remoteMessage => {
     Alert.alert("index.js")
 });
 
-setBackgroundMessageHandler(messaging, async remoteMessage => {
+getInitialNotification(messaging).then(remoteMessage => {
+    if (remoteMessage) {
+        console.log('FCM opened app from terminated state:', remoteMessage);
+    }
 });
 
-// async function checkInitialNotification() {
-//     const remoteMessage = await messaging().getInitialNotification();
-//     if (remoteMessage) {
-//         console.log(
-//             'FCM opened app from terminated state:',
-//             remoteMessage
-//         );
+
+// async function checkInitialCallAction() {
+//     console.log(876543)
+//     const initialNotification = await notifee.getInitialNotification();
+//     if (initialNotification?.pressAction?.id === 'answer') {
+//         if (navigationRef.isReady()) {
+//             navigationRef.navigate('peerCall');
+//         }
 //     }
 // }
-
-// checkInitialNotification();
+// checkInitialCallAction()
 
 async function setupNotificationChannels() {
     try {
+        await notifee.createChannelGroup({
+            id: 'messages',
+            name: 'Direct Messages',
+        });
+
         await notifee.createChannel({
-            id: 'chat',
-            name: 'Chat Messages',
+            id: 'chats',
+            name: 'Chat Notifications',
+            groupId: 'messages',
+        });
+
+        await notifee.createChannel({
+            id: 'calls',
+            name: 'Incoming calls',
+            importance: AndroidImportance.HIGH,
+            sound: 'default',
+            // sound: 'ringtone', // must exist at android/app/src/main/res/raw/ringtone.mp3
+            vibration: true,
+            vibrationPattern: [300, 500],
         });
     } catch (e) {
         console.error('Error creating notification channels:', e);

@@ -1,21 +1,31 @@
 import React, { useEffect, useRef, useState } from "react"
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, StyleSheet,ScrollView, Switch, Text, TouchableOpacity, View } from "react-native"
 import { TextInput } from "react-native-paper"
 import { useIsFocused } from "@react-navigation/native"
-import { useToken, useUser } from "../../store/useStore"
+import { useSettings, useToken, useUser } from "../../store/useStore"
 import Feather from "react-native-vector-icons/Feather"
 import Ion from "react-native-vector-icons/Ionicons"
 import Oct from "react-native-vector-icons/Octicons";
 
 import Settings from "./profile/Settings"
 
-function About() {
+function TabToggle({ name, active, toggleTabActive, disabled }) {
     return (
-        <>
-        </>
+        <View style={styles.tabToggles}>
+            <Text>{name}</Text>
+            <Switch
+                value={active}
+                disabled={disabled}
+                thumbColor={active ? "#fff" : "#f4f3f4"}
+                trackColor={{
+                    false: active ? "#767577" : "#E0E0E0",
+                    true: active ? "#81b0ff" : "#BDBDBD",
+                }}
+                onValueChange={toggleTabActive}
+            />
+        </View>
     )
 }
-
 export default function ProfileScreen() {
     const { user, setUser } = useUser()
     const { setAccessToken } = useToken()
@@ -32,6 +42,8 @@ export default function ProfileScreen() {
     const [loading, setLoading] = useState(null)
     const [secureTextEntry, setSecureTextEntry] = useState(true)
     const [secureTextEntryA, setSecureTextEntryA] = useState(true)
+    const { chatTabActive, toggleChatTabActive, postTabActive, togglePostTabActive, gameTabActive, toggleGameTabActive, tempTabActive, toggleTempTabActive } = useSettings()
+
     useEffect(() => {
         if (!isFocused && !loading) {
             setEditable(false)
@@ -93,18 +105,6 @@ export default function ProfileScreen() {
                 outlineStyle={{ borderWidth: 0.7 }}
                 style={styles.textInput}
             />
-            {/* <TextInput
-                mode="outlined"
-                inputMode="text"
-                label="Last name"
-                textContentType="familyName"
-                value={lastName}
-                editable={editable}
-                textColor={editable ? "#222" : "#999"}
-                onChangeText={setLasttName}
-                outlineStyle={{ borderWidth: 0.7 }}
-                style={styles.textInput}
-            /> */}
             <TextInput
                 mode="outlined"
                 inputMode="tel"
@@ -191,6 +191,12 @@ export default function ProfileScreen() {
                 }
             </TouchableOpacity>
             <Feather name="more-horizontal" size={30} color="#66b" style={styles.more} onPress={() => setAccessToken("")} />
+            <ScrollView>
+                <TabToggle name={"Chat"} active={chatTabActive} toggleTabActive={toggleChatTabActive} disabled={!postTabActive && !gameTabActive} />
+                <TabToggle name={"Post"} active={postTabActive} toggleTabActive={togglePostTabActive} disabled={!chatTabActive && !gameTabActive} />
+                <TabToggle name={"Game"} active={gameTabActive} toggleTabActive={toggleGameTabActive} disabled={!chatTabActive && !postTabActive} />
+                <TabToggle name={"temp"} active={tempTabActive} toggleTabActive={toggleTempTabActive} disabled={false} />
+            </ScrollView>
         </KeyboardAvoidingView>
     )
 }
@@ -251,130 +257,12 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         justifyContent: "space-between",
         alignSelf: "center"
+    },
+        tabToggles: {
+        // backgroundColor: "red",
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center"
     }
 })
-
-// import React, { useRef, useState, useEffect } from 'react';
-// import {
-//     View,
-//     Modal,
-//     FlatList,
-//     Image,
-//     Dimensions,
-//     StyleSheet,
-//     TouchableOpacity,
-//     Text,
-// } from 'react-native';
-
-// const images = [
-//     'https://picsum.photos/id/1011/800/400',
-//     'https://picsum.photos/id/1025/800/400',
-//     'https://picsum.photos/id/1035/800/400',
-//     'https://picsum.photos/id/1043/800/400',
-// ];
-
-// export default function ProfileScreen() {
-//     const [modalVisible, setModalVisible] = useState(false);
-//     const [screenWidth, setScreenWidth] = useState(Dimensions.get('window').width);
-//     const flatListRef = useRef(null);
-//     const currentIndexRef = useRef(0);
-
-//     // 🔄 Update screen width on rotation
-//     useEffect(() => {
-//         const onChange = ({ window }) => {
-//             setScreenWidth(window.width);
-//         };
-//         const subscription = Dimensions.addEventListener('change', onChange);
-
-//         return () => subscription?.remove();
-//     }, []);
-
-//     // 🔁 Re-scroll to the correct index after rotation
-//     useEffect(() => {
-//         if (modalVisible && flatListRef.current) {
-//             flatListRef.current.scrollToIndex({
-//                 index: currentIndexRef.current,
-//                 animated: false,
-//             });
-//         }
-//     }, [screenWidth, modalVisible]);
-
-//     // 👀 Track which image is currently visible
-//     const onViewRef = useRef(({ viewableItems }) => {
-//         if (viewableItems.length > 0) {
-//             currentIndexRef.current = viewableItems[0].index;
-//         }
-//     });
-
-//     return (
-//         <>
-//             <TouchableOpacity onPress={() => setModalVisible(true)} style={styles.openButton}>
-//                 <Text style={styles.buttonText}>Open Gallery</Text>
-//             </TouchableOpacity>
-
-//             <Modal visible={modalVisible} animationType="slide">
-//                 <View style={styles.modalContainer}>
-//                     <FlatList
-//                         ref={flatListRef}
-//                         data={images}
-//                         horizontal
-//                         pagingEnabled
-//                         keyExtractor={(_, index) => index.toString()}
-//                         showsHorizontalScrollIndicator={false}
-//                         initialScrollIndex={1} // Start from 3rd image
-//                         getItemLayout={(data, index) => ({
-//                             length: screenWidth,
-//                             offset: screenWidth * index,
-//                             index,
-//                         })}
-//                         renderItem={({ item }) => (
-//                             <Image
-//                                 source={{ uri: item }}
-//                                 style={{ width: screenWidth, height: 300 }}
-//                                 resizeMode="cover"
-//                             />
-//                         )}
-//                         onViewableItemsChanged={onViewRef.current}
-//                         viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
-//                     />
-
-//                     <TouchableOpacity
-//                         onPress={() => setModalVisible(false)}
-//                         style={styles.closeButton}
-//                     >
-//                         <Text style={styles.buttonText}>Close</Text>
-//                     </TouchableOpacity>
-//                 </View>
-//             </Modal>
-//         </>
-//     );
-// }
-
-// const styles = StyleSheet.create({
-//     modalContainer: {
-//         flex: 1,
-//         backgroundColor: '#000',
-//         justifyContent: 'center',
-//         alignItems: 'center',
-//     },
-//     openButton: {
-//         backgroundColor: '#1e90ff',
-//         padding: 15,
-//         borderRadius: 10,
-//         alignSelf: 'center',
-//         marginTop: 100,
-//     },
-//     closeButton: {
-//         backgroundColor: '#dc143c',
-//         padding: 15,
-//         borderRadius: 10,
-//         position: 'absolute',
-//         bottom: 40,
-//         alignSelf: 'center',
-//     },
-//     buttonText: {
-//         color: 'white',
-//         fontWeight: 'bold',
-//     },
-// });
 

@@ -1,30 +1,31 @@
 import React, { useState, useMemo } from "react"
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
+import { FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import Fa5 from "react-native-vector-icons/FontAwesome5"
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
-import { useDelegateContact, useDomain, useToken } from "../../../../store/useStore"
-import { country_dial_codes } from "../../../../../utils/country-dial-codes"
+import { useDelegateContact, useToken } from "../../../../store/useStore"
+import countries from "../../../../utils/dial_codes_and_flags.json"
 import Overlay from "../../../../components/Overlay"
-import { refreshAccessToken, url } from "../../../../apis/chat.api"
-import showSnackBar from "../../../../../utils/snackBar"
+import { refreshAccessToken, url } from "../../../../apis/socket"
+import showSnackBar from "../../../../utils/snackBar"
 
 import { Divider } from "react-native-paper"
+import { useObject } from "@realm/react"
 
 export default function EditsectorModal({ navigation, route }) {
-    const { _id, title } = route.params
+    const { sectorId } = route.params
     const { accessToken } = useToken()
     const { contactList } = useDelegateContact()
-    const { domains } = useDomain()
     const [delegate, setDelegate] = useState("")
     const [remDialogVisible, setRemDialogVisible] = useState(false)
     const [exitDialogVisible, setExitDialogVisible] = useState(false)
     const [loading, setLoading] = useState(false)
 
-    let sector = domains?.find(i => i._id == _id)?.sectors?.find?.(j => j.title === title)
+    const sector = useObject("Sector", sectorId)
+
     const cleanPhoneNumber = (input) => {
         const number = input.trim();
-        for (let i of country_dial_codes) {
-            if (number.startsWith(i)) {
+        for (let i of countries) {
+            if (number.startsWith(i.dial_code)) {
                 return number.replace(i, '').replace(/\D/g, '')
             }
         }
@@ -127,39 +128,41 @@ export default function EditsectorModal({ navigation, route }) {
                     </View>
                 </Pressable>
                 <Pressable style={{ ...styles.modalView, display: exitDialogVisible ? "flex" : "none" }} onPress={() => { }}>
-                    <Text style={{ fontWeight: "bold" }}>Exit {title}? </Text>
+                    <Text style={{ fontWeight: "bold" }}>Exit {sector.title}? </Text>
                     <View style={styles.dialog}>
                         <Text style={{ ...styles.dialogBtn, color: "#fff", color: "#fff", backgroundColor: "#f44" }} onPress={exitSector}>Yes</Text>
                         <Text style={styles.dialogBtn} onPress={() => setExitDialogVisible(false)}>No </Text>
                     </View>
                 </Pressable>
-                <Text style={{ fontWeight: "bold", fontSize: 16, color: "#444" }}>{title}</Text>
-                <Text>issues: {sector?.data.length}{"\n"}</Text>
-                <Divider style={{ marginHorizontal: -16, marginBottom: 4, backgroundColor: "#66f" }} />
-                {sector?.status === "private" &&
-                    <>
-                        <Pressable style={{ flexDirection: "row", height: 20, gap: 6, marginVertical: 10 }} onPress={() => { navigation.navigate("addContacts", { comp: false, sectorName: title }); setEditSectorModalVisible(false) }}>
-                            {/* <Pressable style={{ flexDirection: "row", height: 20, gap: 6, marginVertical: 10 }} onPress={() => { navigation.navigate("addSector", { comp: false, sectorName: title }); setEditSectorModalVisible(false) }}> */}
-                            <Fa5 name="plus" color="#339" marginTop={3} />
-                            <Text style={{ fontWeight: "bold", fontSize: 14, color: "#338" }}>add delegate</Text>
-                        </Pressable>
-                        <Text style={{ fontWeight: "bold", fontSize: 16, color: "#444" }}>Delegates</Text>
-                    </>
-                }
-                <ScrollView>
-                    {
-                        sector?.delegates?.map(i => ////////////////
-                            <TouchableOpacity activeOpacity={0.7} key={Object.values(i)[0]} style={styles.delegate} onLongPress={() => { setDelegate(Object.values(i)[0]); setRemDialogVisible(true) }}>
-                                <Text style={{ fontSize: 15 }}>{findContactByPhoneNumber(Object.values(i)[0])}</Text>
-                            </TouchableOpacity>
-                        )
-                    }
-                    <Pressable style={{ flexDirection: "row", height: 20, gap: 6, marginTop: 40 }} onPress={() => setExitDialogVisible(true)}>
-                        <Fa5 name="long-arrow-alt-left" color="#f00" marginTop={4} />
-                        <Text style={{ fontWeight: "bold", fontSize: 14, color: "" }}>exit</Text>
-                        <Text style={{ fontWeight: "bold", fontSize: 14, color: "" }}>{title}</Text>
-                    </Pressable>
-                </ScrollView>
+
+
+                <View style={styles.sectorImgArea}>
+                    <Fa5 name="long-arrow-alt-left" color="#000" />
+                    <Image source={{ uri: `${url}/chat/sector_img/${sectorId}`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.sectorImg} />
+                    <Fa5 name="long-arrow-alt-left" color="#000" />
+                </View>
+
+                <Text style={{ fontWeight: "bold", fontSize: 16, color: "#444", alignSelf: "center" }}>{sector.title}</Text>
+                <Text style={{ fontSize: 12, color: "#444", alignSelf: "center" }}>{(sector.members).length} member{(sector.members).length > 1 ? "s" : ""}</Text>
+
+                <Pressable style={{ flexDirection: "row", height: 20, gap: 6, marginVertical: 10 }} onPress={() => { navigation.navigate("addContacts", { comp: false, sectorName: sector.title }) }}>
+                    <Fa5 name="plus" color="#339" marginTop={3} />
+                    <Text style={{ fontWeight: "bold", fontSize: 14, color: "#338" }}>add delegate</Text>
+                </Pressable>
+                <FlatList
+                    data={sector.members}
+                    keyExtractor={(item) => item._id}
+                    renderItem={({ item }) => (
+                        <TouchableOpacity activeOpacity={0.7} style={styles.delegate} onLongPress={() => { setDelegate(data); setRemDialogVisible(true) }}>
+                            <Image source={{ uri: `${url}/chat/sector_img/${item._id}`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.member} />
+                            <Text style={{ fontSize: 16, fontWeight: "bold" }}>{item.user_name}</Text>
+                        </TouchableOpacity>
+                    )}
+                />
+                <Pressable style={{ flexDirection: "row", height: 20, gap: 6, marginTop: 40 }} onPress={() => setExitDialogVisible(true)}>
+                    <Fa5 name="long-arrow-alt-left" color="#f00" marginTop={4} />
+                    <Text style={{ fontWeight: "bold", fontSize: 14, color: "" }}>exit {sector.title}</Text>
+                </Pressable>
             </Pressable>
         </Modal>
     )
@@ -173,7 +176,10 @@ const styles = StyleSheet.create({
         paddingTop: 6
     },
     delegate: {
-        marginBottom: 4
+        flexDirection: "row",
+        alignItems: "center",
+        columnGap: 8,
+        marginBottom: 12,
     },
     dialog: {
         width: "100%",
@@ -200,5 +206,23 @@ const styles = StyleSheet.create({
         position: "absolute",
         top: "40%",
         zIndex: 2
+    },
+    member: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        backgroundColor: "#ccc"
+    },
+    sectorImg: {
+        width: 140,
+        height: 140,
+        borderRadius: 70
+    },
+    sectorImgArea: {
+        flexDirection: "row",
+        marginTop: 50,
+        width: "100%",
+        paddingHorizontal: 10,
+        justifyContent: "space-between"
     }
 })

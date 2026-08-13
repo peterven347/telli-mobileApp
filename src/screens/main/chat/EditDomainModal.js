@@ -4,16 +4,20 @@ import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import { Animated, Easing, ActivityIndicator, Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, Image, ScrollView, Pressable } from 'react-native';
 import { RadioButton } from "react-native-paper";
 import { useDomain, useToken } from '../../../store/useStore';
-import { refreshAccessToken, url } from '../../../apis/chat.api';
-import showSnackBar from '../../../../utils/snackBar';
+import { refreshAccessToken } from '../../../apis/socket';
+import {  CHAT_URL } from '../../../apis/chat.api';
+import showSnackBar from '../../../utils/snackBar';
 import SnackBarView from '../../../components/SnackBarView';
+import { useRealm } from '@realm/react';
 
 
 export default function EditDomainModal({ _id, editDomainModalVisible, setEditDomainModalVisible }) {
-	const { domains, setDomains } = useDomain()
+	const realm = useRealm()
+	const { currDomainId } = useDomain()
 	const { accessToken } = useToken()
-	let currDomain = domains?.find(i => i._id === _id)
-	const [name, setName] = useState(currDomain?.domain);
+	let currDomain = realm.objectForPrimaryKey("Domain", currDomainId);
+
+	const [name, setName] = useState(currDomain?.name);
 	const [image, setImage] = useState({});
 	const [loading, setLoading] = useState(false)
 	const [rLoading, setRLoading] = useState(false)
@@ -34,10 +38,10 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 		formData.append("file", {
 			uri: i.uri,
 			type: i.type,
-			name: currDomain.domain + "-" + i.fileName
+			name: currDomain._id
 		})
 		try {
-			const httpCall = await fetch(`${url}/domain/${_id}/logo`, {
+			const httpCall = await fetch(`${CHAT_URL}/domain/${_id}/logo`, {
 				headers: {
 					Authorization: "Bearer " + accessToken,
 				},
@@ -53,15 +57,6 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 			} else if (res.success === false) {
 				showSnackBar(res.message)
 			} else if (res.success === true) {
-				// setDomains(prev =>
-				// 	prev.map(d => {
-				// 		if (d._id !== _id) return d
-				// 		return {
-				// 			...d,
-				// 			logo: res.data
-				// 		};
-				// 	})
-				// );
 				showSnackBar("picture updated")
 			}
 		} catch (err) {
@@ -69,7 +64,7 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 		}
 	}
 
-	const handleImagePick = async() => {
+	const handleImagePick = async () => {
 		const file = await pick({
 			mode: "import",
 			allowMultiSelection: false,
@@ -83,7 +78,7 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 		setRLoading(true)
 		try {
 			let accessToken = useToken.getState().accessToken
-			const httpCall = await fetch(`${url}/reset-link/${currDomain._id}`, {
+			const httpCall = await fetch(`${CHAT_URL}/reset-link/${currDomain._id}`, {
 				method: "PATCH",
 				headers: {
 					"Content-Type": "application/json",
@@ -119,7 +114,7 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 		}
 		try {
 			let accessToken = useToken.getState().accessToken
-			const httpCall = await fetch(`${url}/edit-domain/${_id}`, {
+			const httpCall = await fetch(`${CHAT_URL}/edit-domain-img/${_id}`, {
 				method: "POST",
 				headers: {
 					Authorization: "Bearer " + accessToken
@@ -143,7 +138,7 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 	const allowEdit = async (value) => {
 		setEditPermission(value)
 		try {
-			const httpCall = await fetch(`${url}/domain/${_id}/q?setting=allow-edit`, {
+			const httpCall = await fetch(`${CHAT_URL}/domain/${_id}/q?setting=allow-edit`, {
 				method: "PATCH",
 				headers: {
 					"Content-Type": "application/json",
@@ -168,7 +163,7 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 	const allowAddSector = async (value) => {
 		setAddSectorsPermission(value)
 		try {
-			const httpCall = await fetch(`${url}/domain/${_id}/q?setting=allow-add-sector`, {
+			const httpCall = await fetch(`${CHAT_URL}/domain/${_id}/q?setting=allow-add-sector`, {
 				method: "PATCH",
 				headers: {
 					"Content-Type": "application/json",
@@ -222,7 +217,7 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 			<ScrollView showsVerticalScrollIndicator={false} style={styles.modalContainer}>
 				<Text style={styles.modalText}>{currDomain?.domain}</Text>
 				<TouchableOpacity activeOpacity={0.7} style={styles.imgView} onPress={handleImagePick}>
-					<Image source={{ uri: image.uri ? image.uri : `${url}/img-file/domainImg/${currDomain?.img}` }} style={styles.imagePreview} />
+					<Image source={{ uri: image.uri ? image.uri : `${CHAT_URL}/sector_img/${currDomain?._id}` }} style={styles.imagePreview} />
 				</TouchableOpacity>
 
 				<View style={styles.copy}>

@@ -1,19 +1,24 @@
 import React, { useState } from "react"
 import { ActivityIndicator, Alert, Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native"
+import { BSON } from "realm"
+import { useQuery, useRealm } from "@realm/react"
 import { useDomain, useSnackBar, useToken } from "../../../store/useStore"
+import { refreshAccessToken } from "../../../apis/chat.api"
+import { url } from "../../../apis/socket"
 import Overlay from "../../../components/Overlay"
-import { refreshAccessToken, url } from "../../../apis/chat.api"
-import showSnackBar from "../../../../utils/snackBar"
+import showSnackBar from "../../../utils/snackBar"
 
-export default function ExitDomainModal({ _id, domain, exitDomainModalVisible, setExitDomainModalVisible }) {
-    const { domains, setCurrDomainId, setDomains } = useDomain()
+export default function ExitDomainModal({ domain, exitDomainModalVisible, setExitDomainModalVisible }) {
+    const { currDomainId, setCurrDomainId } = useDomain()
     const [loading, setLoading] = useState(false)
+    const realm = useRealm()
+    const sectors = useQuery('Sector').filtered('domain_id == $0', currDomainId)
 
     const exitDomain = async () => {
         setLoading(true)
         try {
             let accessToken = useToken.getState().accessToken
-            const httpCall = await fetch(`${url}/user/domain/${_id}`, {
+            const httpCall = await fetch(`${url}/chat/domain/${currDomainId}`, {
                 headers: {
                     "Content-Type": "application/json",
                     Authorization: "Bearer " + accessToken,
@@ -21,6 +26,7 @@ export default function ExitDomainModal({ _id, domain, exitDomainModalVisible, s
                 method: "PATCH",
             })
             const res = await httpCall.json()
+            console.log(res)
             if (res.exp) {
                 console.log("exp token")
                 let accessToken_ = await refreshAccessToken()
@@ -30,13 +36,20 @@ export default function ExitDomainModal({ _id, domain, exitDomainModalVisible, s
                     console.log("repeat")
                 }
             } else if (res.success === true) {
-                setDomains(prev => prev.filter(i => i._id !== _id))
-                setCurrDomainId(domains[1]?._id)
+                realm.write(() => {
+                    for (const sector of sectors) {
+                        sector.isMember = false
+                        realm.create("Data", { id: new BSON.ObjectId(), _id: (new BSON.ObjectId()).toString(), type: "self-removed", domain_id: currDomainId, sector_id: sector._id, creator_id: "user", createdAt: Date.now() });
+                    }
+                })
             } else if (res.message === "creator") {
                 Alert.alert("You created the domain")
+            } else {
+                Alert.alert("an error occured")
             }
         } catch (err) {
             console.log(err)
+            Alert.alert(JSON.stringify(err))
             showSnackBar("an error occured")
         } finally {
             setExitDomainModalVisible(false)

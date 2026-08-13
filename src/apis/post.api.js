@@ -104,7 +104,7 @@ const getUserPosts = async (cursor, userId) => {
 }
 export const useInfiniteUserPosts = ({ userId, enabled = false }) => {
     return useInfiniteQuery({
-        queryKey: ["userPosts", "userId"], ///////////
+        queryKey: ["userPosts", userId], ///////////
         queryFn: ({ pageParam = undefined }) => getUserPosts(pageParam, userId),
         getNextPageParam: (lastPage) => lastPage.nextPageCursor || undefined,
         enabled: enabled && !!userId,

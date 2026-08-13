@@ -1,21 +1,27 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Alert, Modal, PermissionsAndroid, Platform, View } from "react-native"
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { Alert, Button, Modal, PermissionsAndroid, Platform, Text, View } from "react-native"
 import * as Keychain from 'react-native-keychain';
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import InCallManager from 'react-native-incall-manager';
 import RNFS from 'react-native-fs';
 import { BSON } from "realm";
 import { RealmProvider } from '@realm/react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { RTCPeerConnection, RTCIceCandidate, RTCSessionDescription, mediaDevices, MediaStream } from 'react-native-webrtc';
-import { useChatBoxSectorId, useDomain, useLastMessageId, useServerTime, useToken, useUser } from "../../store/useStore"
-import { refreshAccessToken, emitMessage } from "../../apis/chat.api"
-import { initSocket, socketEmit, url } from "../../apis/socket"
-import { isSameDay } from "../../../utils/isSameDay"
-import { createChat } from "../../../utils/createChat"
 import { useQuery, useRealm } from "@realm/react";
-import { privateDecrypt } from "react-native-quick-crypto";
+import { createDecipheriv, privateDecrypt } from "react-native-quick-crypto";
+import { KeyboardProvider } from "react-native-keyboard-controller";
+import { createSound } from 'react-native-nitro-sound';
 import { schemas } from "../../db/schema";
+import { useAudio, useCallStore } from "../../store/useStore";
+import { useChatBoxSectorId, useLastMessageId, useSearchedNote, useServerTime, useToken } from "../../store/useStore"
+import { emitMessage, } from "../../apis/chat.api"
+import { refreshAccessToken, socket, socketEmit, url } from "../../apis/socket"
+import { isSameDay } from "../../utils/isSameDay"
+import { createChat } from "../../utils/createChat"
+import { decrypt } from "../../utils/decrypt"
+import { downloadEncFile } from "../../utils/downloadEncFile"
+import showSnackBar from "../../utils/snackBar";
+
 import AddContacts from "./chat/stackScreens/AddContacts"
 import AddDomain from "./chat/stackScreens/AddDomain"
 import AddSector from "./chat/stackScreens/AddSector"
@@ -23,8 +29,15 @@ import SectorDetail from "./chat/stackScreens/SectorDetail"
 import ChatBox from "./chat/ChatBox"
 import DomainsList from "./chat/stackScreens/DomainsList"
 import DomainSectors from "./chat/stackScreens/DomainSectors"
-import PeerVideoCall from "./chat/PeerVideoCall"
-import showSnackBar from "../../../utils/snackBar";
+import PeerCall from "./chat/PeerCall"
+import ChatBoxImagesModal from "./chat/stackScreens/ChatBoxImagesModal"
+
+
+import { navigationRef } from "../../../navigationRef";
+
+import { getApp } from '@react-native-firebase/app';
+import { getMessaging, getToken } from '@react-native-firebase/messaging';
+
 
 const Stack = createNativeStackNavigator()
 
@@ -61,72 +74,35 @@ const midnightTimestamp = () => {
     return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
 }
 
-// const getIssuesVoted = async () => {
-//     const { setUser } = useUser.getState()
-//     try {
-//         let accessToken = useToken.getState().accessToken
-//         const httpCall = await fetch(`${url}/user/issues-voted`, {
-//             headers: {
-//                 Authorization: "Bearer " + accessToken,
-//             }
-//         })
-//         const res = await httpCall.json()
-//         if (res.exp) {
-//             let accessToken_ = await refreshAccessToken()
-//             if (accessToken_) {
-//                 getIssuesVoted()
-//             }
-//         } else if (res.success === true) {
-//             setUser(prev => ({
-//                 ...prev,
-//                 issues_voted: res.data
-//             }))
-//         }
-//     } catch (err) {
-
-//     }
-// }
+const getDomains = async () => {
+    try {
+        let accessToken = useToken.getState().accessToken
+        const httpCall = await fetch(`${url}/chat/domain`, {
+            headers: {
+                Authorization: "Bearer " + accessToken,
+            }
+        })
+        const res = await httpCall.json()
+        if (res.exp) {
+            let accessToken_ = await refreshAccessToken()
+            if (accessToken_) {
+                getDomains()
+            }
+        } else if (res.success === true) {
+            console.log(res)
+        }
+    } catch (err) {
+        console.log(err)
+    }
+}
 
 let delay = 125
 let totalTimeout = 0
-const syncUnsentMessages = async (notSent, realm) => {
-    for (let i of notSent) {
-        const sector = realm.objectForPrimaryKey('Sector', i.sector_id)
-        const timeout = totalTimeout
-        const publicKey = sector?.publicKey
-        setTimeout(() => {
-            emitMessage(i, publicKey)
-        }, timeout);
-        delay += 125;
-        totalTimeout += delay
-    }
-}
-
-const addSectorDomain = async (sector, realm) => {
-    let accessToken = useToken.getState().accessToken
-    const httpCall = await fetch(`${url}/domain/${sector._id}`, {
-        headers: {
-            Authorization: "Bearer " + accessToken,
-        }
-    })
-    const res = await httpCall.json()
-    if (res.success === true) {
-        if (res.data.length >= 1) {
-            realm.create(DomainSectors, res.data)
-            showSnackBar(`You joined ${sector.title}`)
-        } else {
-            showSnackBar("can't join this sector")
-        }
-    }
-}
-
 function Main({ navigation, route, startCall }) {
     const realm = useRealm()
-    const { setCurrDomainId } = useDomain()
-    const { chatBoxSectorId, setChatBoxSectorId } = useChatBoxSectorId()
+    const chatBoxSectorId = useChatBoxSectorId((c) => c.chatBoxSectorId)
     const [dropVisible, setDropVisible] = useState(false)
     const [chatBoxVisible, setChatBoxVisible] = useState(false)
-    const [focusTextInput, setFocusTextInput] = useState(false)
     const [currAudio, setCurrAudio] = useState(null)
     const [currAudioId, setCurrAudioId] = useState("")
     const [allSliders, setAllSliders] = useState({})
@@ -134,9 +110,10 @@ function Main({ navigation, route, startCall }) {
     const seedDatabase = async () => {
         const initialized = realm.objectForPrimaryKey("Domain", "ccccccc");
         if (!initialized) {
+            await getDomains()
             realm.write(() => {
-                realm.create("Data", { id: new BSON.ObjectId(), domain_id: "ccccccc", sector_id: "bot", creator_id: "user", createdAt: Date.now() });
-                realm.create("Sector", { _id: "ai", domain_id: "ccccccc", title: "bot", status: "private" });
+                // realm.create("Data", { id: new BSON.ObjectId(), type: "bot", domain_id: "ccccccc", sector_id: "bot", creator_id: "user", createdAt: Date.now() });
+                realm.create("Sector", { _id: "bot", domain_id: "ccccccc", title: "bot", status: "private", });
                 realm.create("Domain", { _id: "ccccccc", name: "DM", pinned: true });
             });
         }
@@ -152,64 +129,52 @@ function Main({ navigation, route, startCall }) {
     }, [navigation, route.params?.openChatBox]);
 
     useEffect(() => {
-        (async () => {
-            try {
-                const c = await AsyncStorage.getItem("currDomain");
-                setCurrDomainId(c ?? "ccccccc");
-            } catch (err) {
-                console.log("error on Main", err);
-            }
-        })();
         seedDatabase()
-        // seedDatabase(realm)
     }, [])
 
+    useEffect(() => {
+        console.log("chatscreen render")
+    }, [])
+
+
     return (
-        <>
+        <KeyboardProvider>
+            {
+                (chatBoxVisible && chatBoxSectorId) &&
+                <ChatBox
+                    navigation={navigation}
+                    startCall={startCall}
+                    onClose={() => {
+                        setChatBoxVisible(false)
+                        useChatBoxSectorId.getState().setChatBoxSectorId("")
+                        useSearchedNote.getState().setSelectedNoteId("");
+                    }}
+                />
+            }
             <DomainSectors
+                // {!chatBoxSectorId && <DomainSectors
                 navigation={navigation}
                 dropVisible={dropVisible}
                 setDropVisible={setDropVisible}
                 chatBoxVisible={chatBoxVisible}
                 setChatBoxVisible={setChatBoxVisible}
-                setFocusTextInput={setFocusTextInput}
             />
-            <DomainsList navigation={navigation} />
-            {
-                (chatBoxVisible && chatBoxSectorId) &&
-                <ChatBox navigation={navigation}
-                    visible={chatBoxVisible}
-                    focusTextInput={focusTextInput}
-                    onClose={() => {
-                        setChatBoxVisible(false)
-                        setChatBoxSectorId("");
-                        setFocusTextInput(false)
-                    }}
-                    startCall={startCall}
-                    currAudio={currAudio}
-                    setCurrAudio={setCurrAudio}
-                    currAudioId={currAudioId}
-                    setCurrAudioId={setCurrAudioId}
-                    allSliders={allSliders}
-                    setAllSliders={setAllSliders}
-                />
-            }
-        </>
+            <DomainsList navigation={navigation} setChatBoxVisible={setChatBoxVisible} />
+        </KeyboardProvider>
     )
 }
 
-function ChatScreenA({ navigation }) {
+function ChatScreenA() {
     const realm = useRealm()
     const sectorsInContacts = useQuery("Sector").filtered("domain_id == $0", "ccccccc");
-    const data = useQuery("Data").filtered("_id == $0", null)
+    const unSent = useQuery("Data").filtered("_id == $0", null)
     const { lastSectorMessageId, setLastSectorMessageId } = useLastMessageId()
     const { chatBoxSectorId } = useChatBoxSectorId()
     const { setServerTime } = useServerTime()
-    let privateKey = "";
     const [localStream, setLocalStream] = useState(null);
     const [remoteStream, setRemoteStream] = useState(null);
-    const [callModalVisible, setCallModalVisible] = useState(false)
     const pc = useRef(null);
+    const { privateKey, loadKey } = useToken();
     // pc.addEventListener('connectionstatechange', event => { });
     // pc.addEventListener('icecandidate', event => { });
     // pc.addEventListener('icecandidateerror', event => { });
@@ -218,9 +183,8 @@ function ChatScreenA({ navigation }) {
     // pc.addEventListener('negotiationneeded', event => { });
     // pc.addEventListener('signalingstatechange', event => { });
     // pc.addEventListener('track', event => { });
-    const [didIOffer, setDidIoffer] = useState(false);
+    const didIOffer = useRef(false);
     const iceCandidatesQueue = useRef([]);
-    let callArgs = useRef({})
     let isFrontCam = true;
 
     const requestPermissions = async () => {
@@ -234,92 +198,9 @@ function ChatScreenA({ navigation }) {
                 ]);
                 const cameraGranted = granted['android.permission.CAMERA'] === PermissionsAndroid.RESULTS.GRANTED;
                 const audioGranted = granted['android.permission.RECORD_AUDIO'] === PermissionsAndroid.RESULTS.GRANTED;
-                if (!cameraGranted || !audioGranted) {
-                    Alert.alert('Permissions not granted', 'You need to enable camera and audio permissions to use this app');
-                }
             } catch (err) {
                 console.warn(err);
             }
-        }
-    };
-
-    const loadKey = async () => {
-        const credentials = await Keychain.getGenericPassword({
-            service: "com.telli.keys",
-        });
-
-        if (credentials) {
-            privateKey = credentials.password;
-        }
-    };
-
-    const decrypt = async () => {
-        try {
-            const payload = JSON.parse(
-                Buffer.from(encryptedString, "base64").toString("utf8")
-            );
-
-            const { encryptedKey, iv, data } = payload;
-            const aesKey = privateDecrypt(
-                privateKey,
-                Buffer.from(encryptedKey, "base64")
-            );
-
-            const decipher = createDecipheriv(
-                "aes-256-cbc",
-                aesKey,
-                Buffer.from(iv, "base64")
-            );
-
-            let decrypted = decipher.update(data, "base64", "utf8");
-            decrypted += decipher.final("utf8");
-            return decrypted;
-        } catch (error) {
-            console.log("Decrypt error:", error);
-        }
-    };
-
-    const switchSpeaker = () => {
-        InCallManager.setSpeakerphoneOn(!true);
-    };
-
-    const switchCamera = () => {
-        if (!localStream) return;
-        try {
-            const constraints = { facingMode: isFrontCam ? 'environment' : 'user' };
-            localStream.getVideoTracks()[0].applyConstraints(constraints);;
-            isFrontCam = !isFrontCam;
-        } catch (err) {
-            // Handle Error
-        };
-    };
-
-    const toggleAudio = () => {
-        if (!localStream) return;
-        localStream.getAudioTracks().forEach(track => {
-            track.enabled = !track.enabled;
-        });
-    };
-
-    const toggleVideo = async () => {
-        if (!localStream) return;
-        localStream.getVideoTracks().forEach(track => {
-            track.enabled = !track.enabled;
-        });
-    };
-
-    const switchToVideo = async () => {
-        try {
-            const stream = await mediaDevices.getUserMedia({ video: true });
-            setLocalStream(stream)
-            const newVideoTrack = stream.getVideoTracks()[0];
-            localStream.addTrack(newVideoTrack);
-            pc.current.addTrack(newVideoTrack, localStream);
-            const offer = await pc.current.createOffer();
-            await pc.current.setLocalDescription(offer);
-            socketEmit('offer', { sdp: pc.current.localDescription, arg: { video: true } });
-        } catch (err) {
-            console.warn("Failed to get camera:", err);
         }
     };
 
@@ -349,7 +230,7 @@ function ChatScreenA({ navigation }) {
         newPc.onconnectionstatechange = () => {
             console.log('📡 Connection state:', newPc.connectionState);
             if (newPc.connectionState === "disconnected") {
-                hangUp()
+                hangUp(pc)
             }
         };
 
@@ -361,8 +242,11 @@ function ChatScreenA({ navigation }) {
     };
 
     const proceedCall = async () => {
+        const callArgs = useCallStore.getState().callArgs
+
+        console.log(callArgs)
         try {
-            const stream = await mediaDevices.getUserMedia(callArgs.current);
+            const stream = await mediaDevices.getUserMedia(callArgs);
             setLocalStream(stream);
             pc.current = await createPeerConnection();
             stream.getTracks().forEach(track => {
@@ -424,333 +308,493 @@ function ChatScreenA({ navigation }) {
     };
 
     const hangUp = () => {
-        InCallManager.stop()
-        socketEmit("end-call", "room1")
-        setDidIoffer(false)
-        setCallModalVisible(false)
-        if (pc.current) {
-            // pc.current.getSenders().forEach(sender => {
-            //     sender.track?.stop();
-            // });
-            pc.current.close();
-            pc.current = null;
-        }
-        if (localStream) {
-            localStream.getTracks().forEach(track => track.stop());
-            setLocalStream(null);
-        }
-        if (remoteStream) {
-            remoteStream.getTracks().forEach(track => track.stop());
-            setRemoteStream(null);
-        }
+        useCallStore.getState().hangUp(pc)
     };
 
     const startCall = (arg) => {
         InCallManager.startRingback()
-        callArgs.current = arg;
-        socketEmit("create-room", { room: "room1", arg: arg })
-        setCallModalVisible(true)
-        setDidIoffer(true)
+        useCallStore.getState().setCallArgs(arg)
+        socketEmit("create-call", { sectorId: chatBoxSectorId, arg })
+        useCallStore.getState().setDidIOffer(true)
+        navigationRef.navigate("peerCall")
     };
 
-    async function downloadFile(downloadUrl, name) {
-        const path = `${RNFS.DocumentDirectoryPath}/${name}`;
-        const download = RNFS.downloadFile({
-            fromUrl: downloadUrl,
-            toFile: path,
-            progress: ({ contentLength, bytesWritten }) => {
-                const percent = (bytesWritten / contentLength) * 100;
-                console.log(`Downloaded ${percent.toFixed(2)}%`);
-            },
-            progressDivider: 5,
-        });
+    async function downloadFile(downloadUrl, name, dataId) {
         try {
+            let size;
+            const path = `${RNFS.DocumentDirectoryPath}/${name}`;
+            const download = RNFS.downloadFile({
+                fromUrl: `${downloadUrl}/${name}`,
+                toFile: path,
+                progress: ({ contentLength, bytesWritten }) => {
+                    const percent = (bytesWritten / contentLength) * 100;
+                    size = contentLength
+                    console.log(`Downloaded ${percent.toFixed(2)}%`);
+                },
+                progressDivider: 5,
+            });
             const result = await download.promise;
             if (result.statusCode === 200) {
-                const msgData = realm.objectForPrimaryKey("Data", data._id)
-                if (msgData) {
-                    msgData.uri = `file://${path}`
-                }
-            } else {
-                console.log(result)
-                throw new Error(`Download failed with status ${result.statusCode}`);
+                realm.write(() => {
+                    const message = realm.objectForPrimaryKey("Data", new BSON.ObjectId(dataId));
+                    if (message) {
+                        message.uri = `file://${path}`;
+                        message.size = size
+                    }
+                });
             }
         } catch (err) {
             console.log(err)
         }
-    }
+    };
+
 
     useEffect(() => {
-        requestPermissions();
         loadKey();
-        async function connect() {
-            const socket = await initSocket();
-            if (!socket) return
-            if (!socket.connected) {
-                socket.connect()
+        requestPermissions();
+    }, []);
+
+    useEffect(() => {
+        useAudio.getState().setSound(createSound())
+        useAudio.getState().soundRef?.addPlayBackListener((e) => {
+            const { currAudioId, isSeeking, setSliders, setSliderMax } = useAudio.getState();
+
+            setSliderMax(currAudioId, e.duration);
+            if (!useAudio.getState().isSeeking) {
+                setSliders(currAudioId, e.currentPosition);
             }
+        });
 
-            socket.on("connect", async () => {
-                console.log("socket connected")
-                console.log("lastSectorMessageId:", lastSectorMessageId)
-                socket.emit("missedMessages", lastSectorMessageId)
-                syncUnsentMessages(data, realm)
-            });
-            socket.on("time", async (time) => {
-                setServerTime(time?.toString())
-            })
+        useAudio.getState().soundRef?.addPlaybackEndListener(() => {
+            const { currAudioId, setSliders, setCurrAudioId } = useAudio.getState();
+            setSliders(currAudioId, 0);
+            setCurrAudioId("");
+        });
 
-            socket.on("ack-message", ({ _id, id }) => {
-                const msg = realm.objectForPrimaryKey("Data", new BSON.ObjectId(id))
-                if (msg) {
+        return () => {
+            useAudio.getState().soundRef?.removePlayBackListener();
+            useAudio.getState().soundRef?.removePlaybackEndListener();
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!socket) return
+        if (!socket.connected) {
+            socket.connect()
+        }
+
+        socket.on("connect", async () => {
+            console.log("socket connected")
+            socket.emit("missed-messages", lastSectorMessageId)
+            for (let i of unSent) {
+                const sector = realm.objectForPrimaryKey('Sector', i.sector_id)
+                const timeout = totalTimeout
+                const publicKey = sector?.publicKey
+                const message = { ...i }
+                setTimeout(() => {
+                    emitMessage(message, publicKey)
+                }, timeout);
+                delay += 125;
+                totalTimeout += delay
+            }
+        });
+
+        socket.on("time", async (time) => {
+            setServerTime(time)
+            const drift = Math.abs(Date.now() - time);
+            if (drift > 5 * 60 * 1000) {
+                Alert.alert("yout")
+            }
+            //                 {
+            //   serverTime: 1783718854000,
+            //   deviceTime: 1783718849000
+            //}
+            // const expectedOffset = serverTime - deviceTime;
+            // const currentOffset = lastServerTime - Date.now();
+            // const drift = Math.abs(expectedOffset - currentOffset);
+            // if (drift > 5 * 60 * 1000) {
+            //     // The device clock has likely been changed
+            // }
+        })
+
+        socket.on("ack-message", ({ _id, id }) => {
+            const msg = realm.objectForPrimaryKey("Data", new BSON.ObjectId(id))
+            if (msg) {
+                realm.write(() => {
+                    msg._id = _id
+                })
+            }
+        });
+
+        socket.on("direct-message", async (message) => {
+            const { streamKey, redisId, ...rest } = message
+            const decryptedBuffer = await decrypt(rest.buf)
+            const dataObj = JSON.parse(decryptedBuffer)
+            if (!sectorsInContacts.some(s => s._id === message.creator_id)) {
+                createChat(message.creator_number, { ...dataObj, _id: message._id, sector_id: message.creator_id })
+            } else {
+                try {
                     realm.write(() => {
-                        msg._id = _id
-                    })
-                }
-            });
-
-            socket.on("direct-message", async (message) => {
-                const { streamKey, redisId, ...rest } = message
-                console.log(privateKey)
-                const decryptedBuffer = privateDecrypt({ key: privateKey }, rest.buf).toString()
-                const dataObj = JSON.parse(decryptedBuffer)
-                console.log(decryptedBuffer, 111, typeof decryptedBuffer)
-                console.log(decrypt(rest.buf), 222, typeof decrypt(rest.buf))
-                if (dataObj.uri) {
-                    downloadFile(`${url}/chat/${dataObj.name}`, message.name)
-                }
-                if (!sectorsInContacts.some(s => s._id === message.creator_id)) {
-                    createChat(message.creator_number, { ...dataObj, sector_id: message.creator_id })
-                } else {
-                    realm.write(() => {
-                        const sector = realm.objectForPrimaryKey("Sector", dataObj.sector_id);
+                        const sector = realm.objectForPrimaryKey("Sector", message.creator_id);
                         if (!isSameDay(sector.time)) {
-                            realm.create("Data", { id: new BSON.ObjectId(), domain_id: dataObj.domainId, sector_id: chatBoxSectorId, creator_id: "user", createdAt: midnightTimestamp(), dateInfo: "true" })
+                            realm.create("Data", { id: new BSON.ObjectId(), type: "date-info", domain_id: dataObj.domain_id, sector_id: dataObj.sector_id, creator_id: "user", createdAt: midnightTimestamp() })
                         }
-                        realm.create("Data", { _id: message._id, ...dataObj, }) // time: Date.now()
+                        realm.create("Data", { ...dataObj, _id: message._id, id: new BSON.ObjectId(dataObj.id), sector_id: message.creator_id })
                         if (sector) {
-                            sector.time = rest.time
-                            sector.unread = chatBoxSectorId === sector._id ? sector?.unread ?? 0 : (sector?.unread ?? 0) + 1
+                            sector.time = message.time
+                            sector.unread = sector.id === chatBoxSectorId ? 0 : sector.unread + 1
                         }
                         const domain = realm.objectForPrimaryKey("Domain", "ccccccc");
                         if (domain) {
                             domain.time = Date.now()
                         }
                     })
+                } catch (err) {
+                    const match = err.message.match(/existing primary key value '([^']+)'/);
+                    const primaryKey = match ? match[1] : null;
+                    console.log("primaryKey", primaryKey);
                 }
-                socket.emit("ackMessages", { streamKey, ids: [redisId] })
-            });
-
-            socket.on("sector-message", async (dataObj) => {
-                if (dataObj.uri) {
-                    downloadFile(`${url}/chat/${dataObj.name}`, data.name)
-                }
-                realm.write(() => {
-                    const sector = realm.objectForPrimaryKey("Sector", dataObj.sector_id);
-                    if (!isSameDay(sector.time)) {
-                        realm.create("Data", { id: new BSON.ObjectId(), domain_id: dataObj.domainId, sector_id: chatBoxSectorId, creator_id: "user", createdAt: midnightTimestamp(), dateInfo: "true" })
-                    }
-                    realm.create("Data", { _id: data._id, ...dataObj, })
-                    if (sector) {
-                        sector.time = dataObj.time
-                        sector.unread = chatBoxSectorId === sector._id ? sector?.unread ?? 0 : (sector?.unread ?? 0) + 1
-                    }
-                    const domain = realm.objectForPrimaryKey("Domain", dataObj.domain_id);
-                    if (domain) {
-                        domain.time = Date.now()
-                    }
+            }
+            socket.emit("ack-message", { streamKey, ids: [redisId] })
+            if (dataObj.uri) {
+                await downloadEncFile({
+                    uploadId: dataObj.uploadId,
+                    myPrivateKeyPem: privateKey,
+                    destPath: `file://${RNFS.DocumentDirectoryPath}/${dataObj.name}`
                 })
-                setLastSectorMessageId(dataObj._id)
-            });
-
-            socket.on("missedDirectMessages", ({ messages }) => {
-                if (!messages) return
-                Object.entries(messages).forEach(([streamKey, msgs]) => {
-                    if (!msgs.length) return;
-                    realm.write(() => {
-                        msgs.forEach(item => {
-                            console.log(item)
-                            const decryptedBuffer = privateDecrypt({ key: privateKey }, item.data.buf).toString()
-                            const dataObj = JSON.parse(decryptedBuffer)
-                            if (dataObj.hasOwnProperty("uri")) {
-                                downloadFile(`${url}/chat/${messages.name}`, messages, "ccccccc")
-                            }
-                            if (!sectorsInContacts.some(s => s._id === item.data.creator_id)) {
-                                createChat(item.data.creator_number, { ...dataObj, sector_id: item.data.creator_id })
-                            } else {
-                                realm.write(() => {
-                                    if (!isSameDay(item.time)) {
-                                        realm.create("Data", { id: new BSON.ObjectId(), domain_id: "ccccccc", sector_id: chatBoxSectorId, creator_id: "user", createdAt: midnightTimestamp(), dateInfo: "true" })
-                                    }
-                                    realm.create("Data", item);
-                                    const sector = realm.objectForPrimaryKey("Sector", dataObj.sector_id);
-                                    if (sector) {
-                                        sector.time = Date.now();
-                                        sector.unread = chatBoxSectorId === sector._id ? sector?.unread ?? 0 : (sector?.unread ?? 0) + 1
-                                    }
-                                    const domain = realm.objectForPrimaryKey("Domain", "ccccccc");
-                                    if (domain) {
-                                        domain.time = Date.now()
-                                    }
-                                })
-                            }
-                        });
-                    });
-                    const ids = msgs.map(item => item._redisId);
-                    socket.emit("ackMessages", { streamKey, ids });
+                realm.write(() => {
+                    const message = realm.objectForPrimaryKey("Data", new BSON.ObjectId(dataObj.id));
+                    if (message) {
+                        message.uri = `file://${RNFS.DocumentDirectoryPath}/${dataObj.name}`;
+                        // message.size = size
+                    }
                 });
-            });
+            }
+        });
 
-            socket.on("missedSectorMessages", ({ messages }) => {
-                Object.entries(messages).forEach(([streamKey, msgs]) => {
-                    if (!msgs.length) return;
-                    realm.write(() => {
-                        msgs.forEach(item => {
-                            console.log(item)
-                            const decryptedBuffer = privateDecrypt({ key: privateKey }, item.data.buf).toString()
-                            const dataObj = JSON.parse(decryptedBuffer)
-                            if (dataObj.hasOwnProperty("uri")) {
-                                downloadFile(`${url}/chat/${messages.name}`, messages, "ccccccc")
-                            }
-                            if (!sectorsInContacts.some(s => s._id === item.data.creator_id)) {
-                                createChat(item.messages.creator_number, { ...dataObj, sector_id: item.messages.creator_id })
-                            } else {
-                                realm.write(() => {
-                                    if (!isSameDay(item.time)) {
-                                        realm.create("Data", { id: new BSON.ObjectId(), domain_id: "ccccccc", sector_id: chatBoxSectorId, creator_id: "user", createdAt: midnightTimestamp(), dateInfo: "true" })
-                                    }
-                                    realm.create("Data", item);
-                                    const sector = realm.objectForPrimaryKey("Sector", dataObj.sector_id);
-                                    if (sector) {
-                                        sector.time = Date.now();
-                                        sector.unread = chatBoxSectorId === sector._id ? sector?.unread ?? 0 : (sector?.unread ?? 0) + 1
-                                    }
-                                    const domain = realm.objectForPrimaryKey("Domain", "ccccccc");
-                                    if (domain) {
-                                        domain.time = Date.now()
-                                    }
-                                })
-                            }
-                        });
-                    });
-                    const ids = msgs.map(item => item._redisId);
-                    socket.emit("ackMessages", { streamKey, ids });
-                });
-            });
-
-            socket.on("edit-domain-logo", ({ img, domainId }) => {
-                const domain = realm.objectForPrimaryKey("Domain", domainId);
+        socket.on("sector-message", async (dataObj) => {
+            realm.write(() => {
+                const sector = realm.objectForPrimaryKey("Sector", dataObj.sector_id);
+                if (!isSameDay(sector.time)) {
+                    realm.create("Data", { id: new BSON.ObjectId(), type: "date-info", domain_id: dataObj.domain_id, sector_id: dataObj.sector_id, creator_id: "user", createdAt: midnightTimestamp(), dateInfo: "true" })
+                }
+                realm.create("Data", { _id: data._id, ...dataObj })
+                if (sector) {
+                    sector.time = dataObj.time
+                    sector.unread = sector.id === chatBoxSectorId ? 0 : sector.unread + 1
+                }
+                const domain = realm.objectForPrimaryKey("Domain", dataObj.domain_id);
                 if (domain) {
-                    domain.logo = img
+                    domain.time = Date.now()
                 }
-            });
+            })
+            downloadFile(`${url}/chat/chat`, dataObj.name, dataObj.id)
+            setLastSectorMessageId(dataObj._id)
+        });
 
-            socket.on("new-domain", ({ domain }) => {
-                realm.create("Domain", domain)
-            });
+        socket.on("missed-direct-messages", async ({ messages }) => {
+            if (!messages) return;
 
-            socket.on("new-sector", ({ sector }) => {
-                const foundDomain = realm.objectForPrimaryKey("Domain", sector.domain_id)
-                if (foundDomain) {
-                    realm.create("Sector", sector)
-                } else {
-                    addSectorDomain(sector, realm)
-                }
-            });
+            for (const [streamKey, msgs] of Object.entries(messages)) {
+                if (!msgs.length) continue;
 
-            socket.on("join-room", (payload) => {
-                InCallManager.start({ media: "audio", ringback: '_DEFAULT_' })
-                callArgs.current = payload.arg
-                setCallModalVisible(true)
-            });
-
-            socket.on("peer-joined", () => {
-                InCallManager.stopRingback()
-                proceedCall()
-            });
-
-            socket.on('ice-candidate', async (incoming) => {
-                console.log("Receiving ICE candidate...");
-                if (pc.current) {
-                    const candidate = new RTCIceCandidate(incoming.candidate);
-                    if (pc.current.remoteDescription && pc.current.remoteDescription.type) {
-                        try {
-                            await pc.current.addIceCandidate(candidate);
-                            console.log("✅ ICE candidate added immediately");
-                        } catch (err) {
-                            console.error('Error adding received ice candidate', err);
+                const allItems = [];
+                for (const item of msgs) {
+                    if (item.ACTION === "direct-message") {
+                        let fileUri = null
+                        const decryptedBuffer = await decrypt(item.buf);
+                        if (!decryptedBuffer) {
+                            continue
                         }
+                        const dataObj = JSON.parse(decryptedBuffer)
+                        if (dataObj.uri) {
+                            // downloadFile(`${url}/chat/chat`, dataObj.name)
+                            // downloadEncFile()
+                        }
+                        allItems.push({ item, dataObj });
                     } else {
-                        console.log("🕒 Remote description not set. Queuing candidate.");
-                        iceCandidatesQueue.current.push(candidate);
+                        allItems.push({ item, dataObj: null });
                     }
                 }
-            });
 
-            socket.on('offer', async (payload) => {
-                console.log('📨 Offer received');
-                await handleOffer(payload);
-            });
-
-            socket.on('answer', async (payload) => {
-                console.log('Answer received');
-                await handleAnswer(payload);
-            });
-
-            socket.on("call-ignored", () => {
-                InCallManager.stopRingback()
-                setCallModalVisible(false)
-            });
-
-            socket.on("call-cancelled", () => {
-                InCallManager.stopRingtone()
-                InCallManager.stop()
-                setCallModalVisible(false)
-            });
-
-            socket.on("end-call", hangUp);
-
-            socket.on("connect_error", (err) => {
-                if (err.message === "invalid token") {
-                    console.log("Token expired or missing");
-                    (async () => {
-                        await refreshAccessToken();
-                    })();
+                try {
+                    realm.write(() => {
+                        for (const { item, dataObj } of allItems) {
+                            if (item.ACTION === "direct-message") {
+                                if (!sectorsInContacts.some(s => s._id === item.creator_id)) {
+                                    createChat(item.creator_number, {
+                                        ...dataObj,
+                                        _id: item._id,
+                                        sector_id: item.creator_id
+                                    });
+                                } else {
+                                    const sector = realm.objectForPrimaryKey("Sector", item.creator_id);
+                                    if (!sector) return
+                                    if (!isSameDay(sector.time)) {
+                                        realm.create("Data", {
+                                            id: new BSON.ObjectId(),
+                                            type: "date-info",
+                                            domain_id: "ccccccc",
+                                            sector_id: item.creator_id,
+                                            // sector_id: dataObj.sector_id,
+                                            creator_id: item.creator_id,
+                                            createdAt: midnightTimestamp()
+                                        });
+                                    }
+                                    realm.create("Data", {
+                                        ...dataObj,
+                                        _id: item._id,
+                                        id: new BSON.ObjectId(dataObj.id),
+                                        sector_id: item.creator_id
+                                    });
+                                    if (sector) {
+                                        sector.time = item.time;
+                                        sector.unread = sector.id === chatBoxSectorId ? 0 : sector.unread + 1
+                                        sector.lastViewedMessageId = dataObj.id;
+                                    }
+                                    const domain = realm.objectForPrimaryKey("Domain", "ccccccc");
+                                    if (domain) {
+                                        domain.time = Date.now();
+                                    }
+                                }
+                            } else if (item.ACTION === "new-sector") {
+                                const foundDomain = realm.objectForPrimaryKey("Domain", item.domain._id);
+                                realm.create("Sector", item.sector);
+                                if (!foundDomain) {
+                                    realm.create("Domain", item.domain);
+                                }
+                            } else if (item.ACTION === "new-domain") {
+                                realm.create("Sector", item.sector);
+                                realm.create("Domain", item.domain);
+                            }
+                        }
+                    });
+                    const ids = msgs.map(item => item._redisId);
+                    socket.emit("ack-message", { streamKey, ids });
+                } catch (err) {
+                    const match = err.message.match(/existing primary key value '([^']+)'/);
+                    const primaryKey = match ? match[1] : null;
+                    console.log("primaryKey", primaryKey);
                 }
-                else {
-                    console.log("socket error", err);
-                }
-            });
+            }
+        });
 
-            socket.on("disconnect", (reason) => {
-                console.log('Socket disconnected:', reason);
-            });
-        }
-        connect();
+        socket.on("missed-sector-messages", async ({ messages }) => {
+            if (!messages) return;
+            for (const [streamKey, msgs] of Object.entries(messages)) {
+                if (!msgs.length) continue;
+
+                const allItems = [];
+                for (const item of msgs) {
+                    if (!item.ACTION) {
+                        const dataObj = item
+                        if (dataObj.uri) {
+                            downloadFile(`${url}/chat/chat`, dataObj.name)
+                        }
+                        allItems.push({ item, dataObj });
+                    } else {
+                        allItems.push({ item, dataObj: null });
+                    }
+                }
+
+                realm.write(() => {
+                    for (const { item, dataObj } of allItems) {
+                        if (!item.ACTION) {
+                            if (!sectorsInContacts.some(s => s._id === item.creator_id)) {
+                                createChat(item.data.creator_number, {
+                                    ...dataObj,
+                                    _id: item._id,
+                                    sector_id: item.creator_id
+                                });
+                            } else {
+                                const sector = realm.objectForPrimaryKey("Sector", item.creator_id);
+                                if (!sector) return
+                                if (!isSameDay(sector.time)) {
+                                    realm.create("Data", {
+                                        id: new BSON.ObjectId(),
+                                        type: "date-info",
+                                        domain_id: "ccccccc",
+                                        // sector_id: item.creator_id,
+                                        sector_id: dataObj.sector_id,
+                                        creator_id: item.creator_id,
+                                        createdAt: midnightTimestamp()
+                                    });
+                                }
+                                realm.create("Data", {
+                                    ...dataObj,
+                                    _id: item._id,
+                                    id: new BSON.ObjectId(dataObj.id),
+                                    sector_id: dataObj.sector_id,
+                                });
+                                if (sector) {
+                                    sector.time = item.time;
+                                    sector.unread = sector.id === chatBoxSectorId ? 0 : sector.unread + 1
+                                    sector.lastViewedMessageId = dataObj.id;
+                                }
+                                const domain = realm.objectForPrimaryKey("Domain", "ccccccc");
+                                if (domain) {
+                                    domain.time = Date.now();
+                                }
+                            }
+                        } else if (item.ACTION === "new-sector") {
+                            const foundDomain = realm.objectForPrimaryKey("Domain", item.domain._id);
+                            realm.create("Sector", item.sector);
+                            if (!foundDomain) {
+                                realm.create("Domain", item.domain);
+                            }
+                        } else if (item.ACTION === "new-domain") {
+                            realm.create("Sector", item.sector);
+                            realm.create("Domain", item.domain);
+                        }
+                    }
+                });
+                const ids = msgs.map(item => item._redisId);
+                socket.emit("ack-message", { streamKey, ids });
+            }
+        });
+
+        socket.on("edit-domain-logo", ({ img, domainId }) => {
+            const domain = realm.objectForPrimaryKey("Domain", domainId);
+            if (domain) {
+                domain.logo = img
+            }
+        });
+
+        socket.on("new-domain", ({ streamKey, redisId, domain, sector }) => {
+            realm.write(() => {
+                realm.create("Sector", sector)
+                realm.create("Domain", domain)
+            })
+            socket.emit("ack-message", { streamKey, ids: [redisId] })
+        });
+
+        socket.on("new-sector", ({ streamKey, redisId, domain, sector }) => {
+            const foundDomain = realm.objectForPrimaryKey("Domain", domain._id)
+            realm.write(() => {
+                realm.create("Sector", sector)
+                if (!foundDomain) {
+                    realm.create("Domain", domain)
+                }
+            })
+            socket.emit("ack-message", { streamKey, ids: [redisId] })
+        });
+
+        socket.on("join-call", (payload) => {
+            InCallManager.start({ media: "audio", ringback: '_DEFAULT_' })
+            useCallStore.getState().setCallArgs(payload.arg)
+            navigationRef.navigate("peerCall")
+        });
+
+        socket.on("peer-joined", () => {
+            console.log("peer")
+            InCallManager.stopRingback()
+            proceedCall()
+        });
+
+        socket.on('ice-candidate', async (incoming) => {
+            console.log("Receiving ICE candidate...");
+            if (pc.current) {
+                const candidate = new RTCIceCandidate(incoming.candidate);
+                if (pc.current.remoteDescription && pc.current.remoteDescription.type) {
+                    try {
+                        await pc.current.addIceCandidate(candidate);
+                        console.log("✅ ICE candidate added immediately");
+                    } catch (err) {
+                        console.error('Error adding received ice candidate', err);
+                    }
+                } else {
+                    console.log("🕒 Remote description not set. Queuing candidate.");
+                    iceCandidatesQueue.current.push(candidate);
+                }
+            }
+        });
+
+        socket.on('offer', async (payload) => {
+            console.log('📨 Offer received');
+            await handleOffer(payload);
+        });
+
+        socket.on('answer', async (payload) => {
+            console.log('Answer received');
+            await handleAnswer(payload);
+        });
+
+        socket.on("call-ignored", () => {
+            InCallManager.stopRingback()
+            navigationRef.goBack() //setCallModalVisible(false)
+        });
+
+        socket.on("call-cancelled", () => {
+            InCallManager.stopRingtone()
+            InCallManager.stop()
+            navigationRef.goBack() //setCallModalVisible(false)
+        });
+
+        socket.on("end-call", hangUp);
+
+        socket.on("connect_error", async (err) => {
+            if (err.message === "invalid or expired token") {
+                console.log("Token expired or missing");
+                await refreshAccessToken();
+            }
+            else {
+                console.log("socket error", err);
+            }
+        });
+
+        socket.on("disconnect", (reason) => {
+            console.log('Socket disconnected:', reason);
+        });
+
+        return () => {
+            if (socket) {
+                socket.off("connect");
+            }
+        };
+
     }, []);
 
+
+    const [tokenText, setTokenText] = useState('Loading token...');
+    const messaging = useMemo(
+        () => getMessaging(getApp()), []
+    );
+    useEffect(() => {
+        // 2. Define an async function inside useEffect to fetch the token
+        const fetchFcmToken = async () => {
+            try {
+                const token = await getToken(messaging);
+                setTokenText(token); // 3. Update the state with the actual text
+            } catch (error) {
+                console.error("Failed to get token:", error);
+                setTokenText('Failed to load token');
+            }
+        };
+
+        fetchFcmToken();
+    }, [])
     return (
         <View style={{ flex: 1 }}>
-            <Modal
-                visible={callModalVisible}
-                animationType="fade"
-                onRequestClose={() => setCallModalVisible(false)}
-            >
-                <PeerVideoCall
-                    localStream={localStream}
-                    remoteStream={remoteStream}
-                    didIOffer={didIOffer}
-                    pickCall={() => { InCallManager.stopRingtone(); InCallManager.stop(); socketEmit("join-room", "room1"); }}
-                    ignoreCall={() => { InCallManager.stopRingtone(); InCallManager.stop(); socketEmit("ignore-call"); setCallModalVisible(false); }}
-                    cancelCall={() => { InCallManager.stopRingback(); socketEmit("cancel-call"); setCallModalVisible(false); }}
-                    hangUp={hangUp}
-                    toggleAudio={toggleAudio}
-                    toggleVideo={toggleVideo}
-                    switchSpeaker={switchSpeaker}
-                    switchCamera={switchCamera}
-                    switchToVideo={switchToVideo}
-                />
-            </Modal>
+            {/* <Button title="del" onPress={
+                // socket.off("connect")
+                // socket.disconnect()
+                () => realm.write(() => {
+                    realm.deleteAll();
+                })
+            } /> */}
+
+            {/* <Button title="seed" onPress={() => {
+                socket.connect()
+                // const initialized = realm.objectForPrimaryKey("Domain", "ccccccc");
+                // if (!initialized) {
+                //     // await getDomains()
+                //     realm.write(() => {
+                //         // realm.create("Data", { id: new BSON.ObjectId(), type: "bot", domain_id: "ccccccc", sector_id: "bot", creator_id: "user", createdAt: Date.now() });
+                //         realm.create("Sector", { _id: "bot", domain_id: "ccccccc", title: "bot", status: "private", time: Date.now() });
+                //         realm.create("Domain", { _id: "ccccccc", name: "DM", pinned: true });
+                //     });
+                // }
+            }} /> */}
             <Stack.Navigator screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="main">
                     {(props) => (
@@ -761,6 +805,8 @@ function ChatScreenA({ navigation }) {
                 <Stack.Screen name="addDomain" component={AddDomain} options={{ animation: "slide_from_left" }} />
                 <Stack.Screen name="addSector" component={AddSector} options={{ animation: "slide_from_left" }} />
                 <Stack.Screen name="addContacts" component={AddContacts} options={{ animation: "fade_from_bottom" }} />
+                <Stack.Screen name="peerCall" component={PeerCall} options={{ animation: "none" }} />
+                <Stack.Screen name="imagesCarousel" component={ChatBoxImagesModal} options={{ animation: "none" }} />
             </Stack.Navigator>
         </View>
     )
@@ -773,45 +819,3 @@ export default function ChatScreen() {
         </RealmProvider>
     )
 }
-
-
-// const getDomain = async () => {
-//     const { domains } = useDomain.getState()
-//     try {
-//         let accessToken = useToken.getState().accessToken
-//         const httpCall = await fetch(`${url}/chat/domain`, {
-//             headers: {
-//                 Authorization: "Bearer " + accessToken,
-//             }
-//         })
-//         const res = await httpCall.json()
-//         if (res.exp) {
-//             let accessToken_ = await refreshAccessToken()
-//             if (accessToken_) {
-//                 getDomain()
-//             }
-//         } else if (res.success === true) {
-//             const existingUserContacts = domains.find(d => d._id === "ccccccc");
-//             const updatedDomains = await res.domain.map(newDomain => {
-//                 const existingDomain = domains.find(d => d._id === newDomain._id);
-//                 if (!existingDomain) return newDomain
-//                 const existingSectorMap = new Map(existingDomain.sectors.map(sector => [sector._id, sector]));
-//                 const mergedSectors = newDomain.sectors.map(sector => {
-//                     return existingSectorMap.get(sector._id) || sector;
-//                 });
-
-//                 return {
-//                     ...existingDomain,
-//                     sectors: mergedSectors,
-//                     logo: newDomain.logo,
-//                     Settings: newDomain.Settings,
-//                     link: newDomain.link
-//                 };
-//             });
-//             const mergedDomains = [...updatedDomains, existingUserContacts ? existingUserContacts : userContacts]
-//             // setDomains(mergedDomains);
-//         }
-//     } catch (err) {
-//         console.log(err)
-//     }
-// }

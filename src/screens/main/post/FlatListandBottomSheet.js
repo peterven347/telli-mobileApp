@@ -45,7 +45,7 @@ const FlatListandBottomSheet = ({ navigation, route, query }) => {
         })
     };
 
-    const handlePress = (item, index) => {
+    const handlePress = (_, index) => {
         flatListRef.current.scrollToIndex({ index, animated: true });
         showBottomSheet()
     };

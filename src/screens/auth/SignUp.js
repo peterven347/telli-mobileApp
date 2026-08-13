@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { use, useState } from "react"
 import { ActivityIndicator, Keyboard, Linking, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { TextInput } from "react-native-paper"
 import { url } from "../../apis/socket"
@@ -10,10 +10,16 @@ export default function SignUp({ navigation }) {
     const [resMail, setResMail] = useState("")
 
     const [userName, setUserName] = useState("Peter")
-    // const [lastName, setLasttName] = useState("Sadiq")
     const [email, setEmail] = useState("petervenwest1@gmail.com")
     const [password, setPassword] = useState("123456")
-    const [phoneNum, setPhoneNum] = useState("+2349069168889")
+    const [phoneNum, setPhoneNum] = useState("9069168889")
+    const [country, setCountry] = useState({
+        "name": "Nigeria",
+        "code": "NG",
+        "dial_code": "+234",
+        "flag": "🇳🇬"
+    })
+    const [countryCode, setCountryCode] = useState("+234")
     const [disabled, setDisabled] = useState(false)
     const passwordRegex = /^(([^<>()\[\]\\.,;:\s@"]+(\.[^<>()\[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/;
     const signup = async () => {
@@ -37,13 +43,14 @@ export default function SignUp({ navigation }) {
                 body: JSON.stringify({
                     email: email.trim(),
                     user_name: userName.trim(),
-                    // last_name: lastName.trim(),
-                    phone_number: phoneNum.trim(),
+                    phone_number: country.dial_code + phoneNum.trim(),
+                    country_code: country.code,
                     publicKey: publicKey,
-                    password: password.trim(),
+                    password: password,
                 })
             })
             const res = await val.json()
+            console.log(res)
             if (res.success) {
                 setResMail(email.trim())
                 await Keychain.setGenericPassword(
@@ -99,7 +106,10 @@ export default function SignUp({ navigation }) {
                 label="Phone number"
                 textContentType="telephoneNumber"
                 value={phoneNum}
-                onChangeText={setPhoneNum}
+                onChangeText={(text) => {
+                    const value = text.replace(/\D/g, "");
+                    setPhoneNum(value.replace(/^0+/, ""));
+                }}
                 textColor="#222"
                 style={styles.textInput}
             />

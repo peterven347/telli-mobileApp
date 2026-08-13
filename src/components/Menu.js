@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Alert, Animated, Pressable, Share, StyleSheet, useAnimatedValue, View } from 'react-native';
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
-import showSnackBar from '../../utils/snackBar';
+import showSnackBar from '../utils/snackBar';
 import { useQuery, useRealm } from '@realm/react';
 
 const onShare = async (data) => {

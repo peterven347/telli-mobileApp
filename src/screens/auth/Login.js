@@ -21,24 +21,6 @@ export default function Login({ navigation }) {
     const [passwordVisible, setPasswordVisible] = useState(false)
     const [btnActive, setBtnActive] = useState(true)
 
-    const getDomain = async () => {
-        try {
-            let accessToken = useToken.getState().accessToken
-            const httpCall = await fetch(`${url}/domain`, {
-                headers: {
-                    Authorization: "Bearer " + accessToken,
-                }
-            })
-            const res = await httpCall.json()
-            if (res.success === true) {
-                setDomains(res.domain)
-                await AsyncStorage.setItem("cacheDomain", JSON.stringify(res.domain))
-            }
-        } catch (err) {
-            setMessage("an error occured")
-        }
-    }
-
     const login = async () => {
         setMessage("")
         // setBtnActive(false)
@@ -65,12 +47,12 @@ export default function Login({ navigation }) {
                 setBtnActive(true)
             } else if (res.success === true) {
                 await setAccessToken(res.accessToken)
-                // async function connectSocket() {
-                //     const socket = await initSocket();
-                //     if (!socket.connected) {
-                //         socket.connect()
-                //     }
-                // }
+                async function connectSocket() {
+                    const socket = await initSocket();
+                    if (!socket.connected) {
+                        socket.connect()
+                    }
+                }
                 connectSocket()
                 setUser(res.user)
                 await Keychain.setGenericPassword("refreshToken", res.refreshToken, { service: "refreshToken" });

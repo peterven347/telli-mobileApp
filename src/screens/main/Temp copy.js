@@ -1,185 +1,187 @@
-import React, { useState } from "react";
-import { View, TextInput, Button, Text, ScrollView } from "react-native";
-import Crypto from "react-native-quick-crypto";
-import { Buffer } from "buffer";
-import * as Keychain from "react-native-keychain";
+import React, {useState} from 'react';
+import {
+  FlatList,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 
-const {
-  randomBytes,
-  createCipheriv,
-  createDecipheriv,
-  publicEncrypt,
-  privateDecrypt,
-} = Crypto;
+const longTexts = [
+  {
+    id: '1',
+    title: 'First note',
+    text:
+      'This is a very long piece of text that should be collapsed to two lines by default. Tapping the button will expand it to show the rest of the content so the full paragraph is visible.',
+  },
+  {
+    id: '2',
+    title: 'Second note',
+    text:
+      'Another example of an expandable paragraph. It can stay compact in the list and reveal its full message when the user wants to read more without leaving the screen.',
+  },
+  {
+    id: '3',
+    title: 'Third note',
+    text:
+      'A third long text is included to show that each item can be toggled independently. One item can be expanded while the others remain collapsed.',
+  },
+  {
+    id: '4',
+    title: 'Fourth note',
+    text:
+      'This extra sample gives the list more height so the expand behavior is easier to test when the content is longer than the screen.',
+  },
+  {
+    id: '5',
+    title: 'Fifth note',
+    text:
+      'A final example keeps the list feeling natural while you test the toggle behavior near the bottom of the screen.',
+  },
+  {
+    id: '6',
+    title: 'Sixth note',
+    text:
+      'This item was added to make the list noticeably longer, so you can scroll through more content and test the expanding cards with more room to move.',
+  },
+  {
+    id: '7',
+    title: 'Seventh note',
+    text:
+      'Another additional card keeps the list feeling substantial and gives the screen a better vertical flow when you expand and collapse several items in a row.',
+  },
+  {
+    id: '8',
+    title: 'Eighth note',
+    text:
+      'The list now includes even more sample content so the scroll area is visibly longer and the interaction is easier to preview in a real device view.',
+  },
+  {
+    id: '9',
+    title: 'Ninth note',
+    text:
+      'This final addition makes the dataset much longer, which is useful for testing how the page responds when many cards are present at once.',
+  },
+  {
+    id: '71',
+    title: 'Seventh note',
+    text:
+      'Another additional card keeps the list feeling substantial and gives the screen a better vertical flow when you expand and collapse several items in a row.',
+  },
+  {
+    id: '83',
+    title: 'Eighth note',
+    text:
+      'The list now includes even more sample content so the scroll area is visibly longer and the interaction is easier to preview in a real device view.',
+  },
+  {
+    id: '89',
+    title: 'Ninth note',
+    text:
+      'This final addition makes the dataset much longer, which is useful for testing how the page responds when many cards are present at once.',
+  },
+  {
+    id: '97',
+    title: 'Ninth note',
+    text:
+      'This final addition makes the dataset much longer, which is useful for testing how the page responds when many cards are present at once.',
+  },
+  {
+    id: '761',
+    title: 'Seventh note',
+    text:
+      'Another additional card keeps the list feeling substantial and gives the screen a better vertical flow when you expand and collapse several items in a row.',
+  },
+  {
+    id: '8h3',
+    title: 'Eighth note',
+    text:
+      'The list now includes even more sample content so the scroll area is visibly longer and the interaction is easier to preview in a real device view.',
+  },
+  {
+    id: '8ol9',
+    title: 'Ninth note',
+    text:
+      'This final addition makes the dataset much longer, which is useful for testing how the page responds when many cards are present at once.',
+  },
+];
 
-const loadKeys = async () => {
-  const credentials = await Keychain.getGenericPassword({
-    service: "com.telli.keys",
-  });
+const Temp = () => {
+  const [expandedId, setExpandedId] = useState(null);
 
-  if (!credentials) {
-    return null;
-  }
-
-  return {
-    privateKey: credentials.password,
-    publicKey: credentials.username,
+  const toggleExpand = (id) => {
+    setExpandedId((prevId) => (prevId === id ? null : id));
   };
-};
 
-export default function HybridCryptoDemo() {
-  const [text, setText] = useState("");
-  const [encryptedString, setEncryptedString] = useState("");
-  const [decryptedText, setDecryptedText] = useState("");
+  const renderItem = ({item}) => {
+    const isExpanded = expandedId === item.id;
 
-  // 🔐 ENCRYPT
-  const encrypt = async () => {
-    try {
-      const keys = await loadKeys();
-
-      if (!keys) {
-        throw new Error("Keys not found");
-      }
-
-      const { publicKey } = keys;
-
-      const text = JSON.stringify({
-        name: "Petiiiiiier",
-        id: "456789",
-      });
-
-      // Generate AES key + IV
-      const aesKey = randomBytes(32);
-      const iv = randomBytes(16);
-
-      // Encrypt data with AES
-      const cipher = createCipheriv("aes-256-cbc", aesKey, iv);
-
-      let encrypted = cipher.update(text, "utf8", "base64");
-      encrypted += cipher.final("base64");
-
-      // Encrypt AES key with RSA
-      const encryptedKey = publicEncrypt(
-        publicKey,
-        aesKey
-      ).toString("base64");
-
-      // Create payload object
-      const payload = {
-        encryptedKey,
-        iv: iv.toString("base64"),
-        data: encrypted,
-      };
-
-      // Convert payload to ONE STRING
-      const encryptedPayloadString = Buffer.from(
-        JSON.stringify(payload),
-        "utf8"
-      ).toString("base64");
-
-      setEncryptedString(encryptedPayloadString);
-      console.log(encryptedPayloadString);
-      setDecryptedText("");
-    } catch (error) {
-      console.log("Encrypt error:", error);
-    }
-  };
-
-  // 🔓 DECRYPT
-  const decrypt = async () => {
-    try {
-      const keys = await loadKeys();
-
-      if (!keys) {
-        throw new Error("Keys not found");
-      }
-
-      const { privateKey } = keys;
-
-      if (!encryptedString) {
-        return;
-      }
-
-      // Decode payload string
-      const payload = JSON.parse(
-        Buffer.from(encryptedString, "base64").toString("utf8")
-      );
-
-      const { encryptedKey, iv, data } = payload;
-
-      // Decrypt AES key
-      const aesKey = privateDecrypt(
-        privateKey,
-        Buffer.from(encryptedKey, "base64")
-      );
-
-      // Decrypt data
-      const decipher = createDecipheriv(
-        "aes-256-cbc",
-        aesKey,
-        Buffer.from(iv, "base64")
-      );
-
-      let decrypted = decipher.update(data, "base64", "utf8");
-      decrypted += decipher.final("utf8");
-
-      setDecryptedText(decrypted);
-    } catch (error) {
-      console.log("Decrypt error:", error);
-    }
+    return (
+      <View style={styles.card}>
+        <Text style={styles.title}>{item.title}</Text>
+        <Text style={styles.body} numberOfLines={isExpanded ? undefined : 2}>
+          {item.text}
+        </Text>
+        <TouchableOpacity onPress={() => toggleExpand(item.id)}>
+          <Text style={styles.toggleText}>
+            {isExpanded ? 'Show less' : 'Show more'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    );
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 20 }}>
-      <Text
-        style={{
-          fontSize: 18,
-          fontWeight: "600",
-          marginBottom: 10,
-        }}
-      >
-        Hybrid RSA + AES Crypto Demo
-      </Text>
-
-      <TextInput
-        value={text}
-        onChangeText={setText}
-        placeholder="Enter message"
-        style={{
-          borderWidth: 1,
-          padding: 10,
-          borderRadius: 8,
-          marginBottom: 10,
-        }}
+    <View style={styles.container}>
+      <FlatList
+        data={longTexts}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        extraData={expandedId}
+        disableVirtualization={true}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.listContent}
       />
-
-      <Button title="Encrypt" onPress={encrypt} />
-
-      {!!encryptedString && (
-        <View style={{ marginTop: 20 }}>
-          <Text style={{ fontWeight: "600" }}>
-            Encrypted String:
-          </Text>
-
-          <Text selectable style={{ fontSize: 12 }}>
-            {encryptedString}
-          </Text>
-
-          <View style={{ marginTop: 10 }}>
-            <Button title="Decrypt" onPress={decrypt} />
-          </View>
-        </View>
-      )}
-
-      {!!decryptedText && (
-        <View style={{ marginTop: 20 }}>
-          <Text style={{ fontWeight: "600" }}>
-            Decrypted:
-          </Text>
-
-          <Text>{decryptedText}</Text>
-        </View>
-      )}
-    </ScrollView>
+    </View>
   );
-}
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f5f7fb',
+    padding: 16,
+  },
+  listContent: {
+    paddingBottom: 16,
+  },
+  card: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    shadowOffset: {width: 0, height: 2},
+    elevation: 2,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 8,
+    color: '#1f2937',
+  },
+  body: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#4b5563',
+  },
+  toggleText: {
+    marginTop: 8,
+    color: '#2563eb',
+    fontWeight: '600',
+  },
+});
+
+export default Temp;

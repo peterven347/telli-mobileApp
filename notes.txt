@@ -1,0 +1,1 @@
+iOS icons need to be non-transparent per the docs, so you'd typically use a different source image than your Android adaptive foreground.

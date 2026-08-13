@@ -2,7 +2,7 @@ import React, { useState } from "react"
 import { FlatList, ImageBackground, Pressable, ScrollView, StyleSheet, Text, TextInput, View, ActivityIndicator, Alert } from "react-native"
 import Ion from 'react-native-vector-icons/Ionicons';
 import { url } from "../../../../apis/socket";
-import {COLORS} from "../../../../utils/colors"
+import {COLORS} from "../../../utils/colors"
 
 const formatCounts = (num) => {
     if (!num) return 0;

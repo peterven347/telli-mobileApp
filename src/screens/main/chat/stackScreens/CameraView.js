@@ -1,11 +1,13 @@
-import React, { useRef, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native"
-import { Camera, useCameraDevice } from "react-native-vision-camera"
+import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from "react-native-vision-camera"
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import Fa6 from "react-native-vector-icons/FontAwesome6"
+import RNFS from 'react-native-fs';
 
 export default function CameraView({ setFiles, close }) {
     const camera = useRef(null)
+    const { hasPermission, requestPermission } = useCameraPermission()
     const [camSide, setCamSide] = useState("back")
     const device = useCameraDevice(camSide);
     const rotateCamera = () => {
@@ -16,11 +18,25 @@ export default function CameraView({ setFiles, close }) {
         }
     }
 
+    const photoOutput = usePhotoOutput()
     const capture = async () => {
-        const photo = await camera.current?.takePhoto()
-        setFiles(prev => [...prev, {...photo, type: "image/jpeg"}]);
-        close()
+        const photo = await photoOutput.capturePhoto({}, {});
+        const tempPath = await photo.saveToTemporaryFileAsync();
+        photo.dispose();
+
+        const filename = `${Date.now()}.jpg`;
+        const permanentPath = `${RNFS.DocumentDirectoryPath}/${filename}`;
+
+        await RNFS.moveFile(tempPath, permanentPath);
+        const fileUri = `file://${permanentPath}`;
+        setFiles(prev => [...prev, { uri: fileUri, type: "image/jpeg" }]);
+        close();
     }
+
+    useEffect(() => {
+        if (!hasPermission) requestPermission()
+    }, [hasPermission, requestPermission])
+
 
     return (
         <>
@@ -45,6 +61,8 @@ export default function CameraView({ setFiles, close }) {
                 device={device}
                 photo={true}
                 isActive={true}
+                outputs={[photoOutput]}
+                enableZoomGesture
             />
         </>
     )
@@ -55,7 +73,8 @@ const styles = StyleSheet.create({
         width: 80,
         height: 80,
         position: "absolute",
-        bottom: 40, zIndex: 1,
+        bottom: 40,
+        zIndex: 1,
         borderRadius: 60,
         borderWidth: 4,
         borderColor: "#66b",

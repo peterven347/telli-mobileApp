@@ -2,17 +2,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import BottomSheet, { BottomSheetBackdrop, BottomSheetView } from '@gorhom/bottom-sheet';
 import Mci from 'react-native-vector-icons/MaterialCommunityIcons';
 import Ion from 'react-native-vector-icons/Ionicons';
-import { BackHandler, Image, Keyboard, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, BackHandler, Image, Keyboard, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { RadioButton, TextInput } from 'react-native-paper';
 import { Easing } from 'react-native-reanimated';
-import { useDelegateContact, useDomain, useDomainImg, useToken, useUser } from "../../../../store/useStore";
-import { refreshAccessToken } from "../../../../apis/chat.api"
-import { CHAT_URL } from '../../../../apis/chat.api';
 import { useRealm } from '@realm/react';
-import showSnackBar from '../../../../../utils/snackBar';
+import { BSON } from 'realm';
+import { refreshAccessToken, url } from '../../../../apis/socket';
+import { useDelegateContact, useDomain, useDomainImg, useToken, useUser } from "../../../../store/useStore";
+import showSnackBar from '../../../../utils/snackBar';
 import BottomSheetForImg from '../BottomSheetForImg';
 import SectorData from '../../../../components/SectorData';
-import { BSON } from 'realm';
 
 const emailRegex = /^(?=.{1,256}$)(?=.{1,64}@.{1,255}$)(?=[^@]+@[^@]+\.[a-zA-Z]{2,63}$)^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
 
@@ -53,47 +52,52 @@ export default function AddDomain({ navigation }) {
             showSnackBar("Incomplete Data")
             return
         }
-        const formData = new FormData()
-        formData.append("domainName", domainName)
-        formData.append("status", checked)
-        formData.append("title", sectorName)
-        formData.append("delegates",
-            [...new Set(delegates.map(i => i.email).filter(email => email && email !== user.email && emailRegex.test(email)))].join(",")
-            + "," + [...new Set(selected.map(i => i.phoneNumbers).flat())].join(","))
-        if (imageUri.uri) {
-            formData.append("file", {
-                uri: imageUri.uri,
-                type: imageUri.type,
-                name: domainName + "-" + imageUri.fileName
-            })
-        }
-        const httpCall = await fetch(`${CHAT_URL}/domain`, {
-            headers: {
-                Authorization: "Bearer " + accessToken,
-            },
-            method: "POST",
-            body: formData
-        })
-        const res = await httpCall.json()
-        if (res.exp) {
-            let accessToken_ = await refreshAccessToken()
-            if (accessToken_) {
-                createDomain()
+        try {
+            const formData = new FormData()
+            formData.append("name", domainName)
+            formData.append("status", checked)
+            formData.append("title", sectorName)
+            formData.append("delegates",
+                [...new Set(delegates.map(i => i.email).filter(email => email && email !== user.email && emailRegex.test(email)))].join(",")
+                + ","
+                + [...new Set(selected.map(i => i.phoneNumbers).flat())].join(","))
+            if (imageUri.uri) {
+                formData.append("file", {
+                    uri: imageUri.uri,
+                    // type: imageUri.type,
+                    name: domainName + "-" + imageUri.fileName
+                })
             }
-        } else if (res.success === false) {
-            showSnackBar(res.message)
-        } else if (res.success === true) {
-            realm.write(() => {
-                realm.create("Data", { id: new BSON.ObjectId(), ...res.data })
-                realm.create("Sector", res.sector)
-                realm.create("Domain", res.domain)
+            const httpCall = await fetch(`${url}/chat/domain`, {
+                headers: {
+                    Authorization: "Bearer " + accessToken,
+                },
+                method: "POST",
+                body: formData
             })
-            setCurrDomainId(res.domain._id)
-            setDelegates([{ id: 1, email: "", res: "" }])
-            setSectorName("")
-            setDomainName("")
-            setImageUri("")
-            navigation.navigate("main")
+            const res = await httpCall.json()
+            if (res.error === 'Unauthorized') {
+                let accessToken_ = await refreshAccessToken()
+                console.log(accessToken)
+                if (accessToken_) {
+                    createDomain()
+                }
+            } else if (res.success === false) {
+                showSnackBar(res.message)
+            } else if (res.success === true) {
+                realm.write(() => {
+                    realm.create("Sector", res.sector)
+                    realm.create("Domain", res.domain)
+                })
+                setDelegates([{ id: 1, email: "", res: "" }])
+                setSectorName("")
+                setDomainName("")
+                setImageUri("")
+                setCurrDomainId(res.domain._id)
+                navigation.navigate("main")
+            }
+        } catch (err) {
+            console.log(err)
         }
     };
 

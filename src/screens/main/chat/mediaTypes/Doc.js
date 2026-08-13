@@ -3,7 +3,7 @@ import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import { viewDocument } from "@react-native-documents/viewer"
 import FileViewer from "react-native-file-viewer";
 import RNFS from "react-native-fs"
-import showSnackBar from "../../../../../utils/snackBar"
+import showSnackBar from "../../../../utils/snackBar"
 
 const formatFileSize = (bytes) => {
     if (!bytes) return null
@@ -20,7 +20,7 @@ const openFileWithPath = async (fileUri) => {
         const path = Platform.OS === 'android' ? decodeURIComponent(fileUri.replace('file://', '')) : fileUri;
         const exists = await RNFS.exists(path);
         if (!exists) {
-            showSnackBar('File does not exist');
+            showSnackBar('File not found');
             return;
         }
         await FileViewer.open(decodeURIComponent(fileUri), {
@@ -54,7 +54,6 @@ export default function Doc({ isMine, item, icon, bgColor, handlePress, handleLo
                 </View>
                 <View style={{ width: "84%", backgroundColor: bgColor + "11", padding: 4, borderRadius: 4, justifyContent: "center" }}>
                     <Text numberOfLines={2} style={{ fontSize: 11, fontWeight: "500" }}>{decodeURIComponent(item.uri.split('/').pop())}</Text>
-                    {/* <Text numberOfLines={2} style={{ fontSize: 11, fontWeight: "500" }}>{decodeURIComponent(item.uri.split('/').pop()).replace(/\.[^.]+$/, '')}</Text> */}
                 </View>
             </View>
             <View style={{ position: "relative", top: 4, justifyContent: "space-between", flexDirection: "row", marginTop: 4 }}>

@@ -6,20 +6,15 @@ const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
  *
  * @type {import('@react-native/metro-config').MetroConfig}
  */
+const config = {
+    resolver: {
+        // Tells Metro to stop scanning test files, markdown docs, and git folders
+        blocklist: [
+            /.*\/__tests__\/.*/,
+            /.*\/node_modules\/.*\/node_modules\/.*/, // Nested node_modules
+            /.*\.md$/,
+        ]
+    }
+};
 
-const config = {}
-// const config = getDefaultConfig(__dirname);
-// config.resolver.resolveRequest = (context, moduleName, platform) => {
-//     if (moduleName === 'crypto') {
-//         // when importing crypto, resolve to react-native-quick-crypto
-//         return context.resolveRequest(
-//             context,
-//             'react-native-quick-crypto',
-//             platform,
-//         );
-//     }
-
-//     // otherwise chain to the standard Metro resolver.
-//     return context.resolveRequest(context, moduleName, platform);
-// };
 module.exports = mergeConfig(getDefaultConfig(__dirname), config);

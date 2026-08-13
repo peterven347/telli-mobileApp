@@ -4,16 +4,18 @@ import { TabBar, TabView } from "react-native-tab-view";
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import { url } from "../../../apis/socket";
 import FlatListandBottomSheet from "./FlatListandBottomSheet";
+import { useInfiniteUserPosts } from "../../../apis/post.api";
 const POST_URL = url + "/post"
 
 const Post = ({ navigation, route, userId }) => {
+    const userPostsQuery = useInfiniteUserPosts({ userId: userId })
     return (
-        <FlatListandBottomSheet navigation={navigation} route={route} userId={userId} />
+        <FlatListandBottomSheet navigation={navigation} route={route} query={userPostsQuery} />
     )
 }
-const Highlight = () => {
+const Highlight = ({userId}) => {
     return (
-        <Text>dfgdfghj</Text>
+        <Text>{userId}</Text>
     )
 }
 
@@ -30,7 +32,7 @@ const renderTabBar = props => (
     />
 );
 
-function Tab({ navigation, route,  userId }) {
+function Tab({ navigation, userId }) {
     const layout = useWindowDimensions();
     const [index, setIndex] = useState(0);
     const routes = [
@@ -43,7 +45,7 @@ function Tab({ navigation, route,  userId }) {
             case "post":
                 return <Post navigation={navigation} route={route} userId={userId} />;
             case "highlight":
-                return <Highlight navigation={navigation} />;
+                return <Highlight navigation={navigation} userId={userId} />;
             default:
                 return null;
         }
@@ -64,7 +66,6 @@ export default function Profile({ navigation, route }) {
     const { userId, userName } = route.params
     const user = {
         backdrop: "https://engage2.mtn.ng/resize/150/asset/205800445541/image/craft.webp",
-        profileImg: "https://engage2.mtn.ng/resize/150/asset/205800445541/image/bridgeconstructor.webp",
         bio: `a powerful and flexible low-level interface for streaming arbitrary application data between two peers, all in real time`,
         followers: 9,
         posts: 5

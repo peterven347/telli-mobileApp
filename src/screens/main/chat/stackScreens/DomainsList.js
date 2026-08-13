@@ -1,35 +1,239 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
-import { Dimensions, FlatList, I18nManager, Image, Keyboard, RefreshControl, Text, ScrollView, StyleSheet, View, Pressable, TouchableOpacity } from "react-native"
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { Dimensions, FlatList, I18nManager, Image, RefreshControl, Text, ScrollView, StyleSheet, View, Pressable, TouchableOpacity, SectionList } from "react-native"
 import { Avatar, Portal, Searchbar, Tooltip } from "react-native-paper";
-import { useChatBoxSectorId, useDomain, useToken } from "../../../../store/useStore";
-import { initSocket } from "../../../../apis/chat.api";
-import { url } from "../../../../apis/socket";
-import { useQuery } from '@realm/react';
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { useObject, useQuery, useRealm } from '@realm/react';
+import { KeyboardController } from 'react-native-keyboard-controller';
+import { useChatBoxSectorId, useDomain, useSearchedNote, useToken } from "../../../../store/useStore";
+import { socket, url } from "../../../../apis/socket";
+import { sectionDate } from "../../../../utils/dateFormats";
 import Mci from "react-native-vector-icons/MaterialCommunityIcons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import showSnackBar from "../../../../../utils/snackBar";
+import showSnackBar from "../../../../utils/snackBar";
 import Oct from "react-native-vector-icons/Octicons"
 
 const { width, height } = Dimensions.get("screen");
 const initialWidth = 75
 const snapPoints = [initialWidth, width - 60];
 
-export default function ResizableComponent({ navigation }) {
-    const domainDB = useQuery("Domain");
-    const domains = [...domainDB];
-    const { currDomainId, setCurrDomainId, setDomains } = useDomain()
-    const { setChatBoxSectorId } = useChatBoxSectorId()
-    const { accessToken } = useToken()
+function RenderSectors({ item, index, clicked }) {
+    const handlePress = () => {
+        useDomain.getState().setCurrDomainId(item.domain_id)
+        useChatBoxSectorId.getState().setChatBoxSectorId(item._id)
+        clicked()
+    }
+    return (
+        <Pressable
+            style={index === 0 ? styles.fisrtSector : {}}
+            onPress={handlePress}
+        >
+            <View style={{ flexDirection: "row", alignItems: "center", columnGap: 4, paddingBottom: 14 }}>
+                <Image
+                    style={[styles.avatarImg, {borderRadius: 23}]}
+                    source={{ uri: `${url}/chat/sector_img/${item._id}`, headers: { Authorization: "Bearer " + "accessToken" } }}
+                />
+                <Text>{item.title}</Text>
+            </View>
+        </Pressable>
+    )
+}
+
+const RenderData = memo(function RenderData({ item, index, clicked }) {
+    // const sector = useObject('Sector', item.sector_id);
+    const sector = useRealm().objectForPrimaryKey('Sector', item.sector_id);
+    const handlePress = () => {
+        useDomain.getState().setCurrDomainId(item.domain_id)
+        useChatBoxSectorId.getState().setChatBoxSectorId(item.sector_id)
+        useSearchedNote.getState().setSelectedNoteId(item.id.toString())
+        clicked()
+    }
+
+    return (
+        <Pressable
+            style={{ backgroundColor: "#66b2", marginBottom: 5, paddingStart: 4, borderRadius: 4, maxWidth: "75%" }}
+            onPress={handlePress}
+        >
+            <Text numberOfLines={1} style={{ color: "#fff", fontWeight: "bold" }}>{sector.title}</Text>
+            <Text style={{ fontSize: 12, color: "#fff" }}>{item.note}</Text>
+            <Text style={{ fontSize: 10 }}>{sectionDate(item._id || item.id.toString())}</Text>
+        </Pressable>
+    );
+});
+
+// const addSectorDomain = async (sector) => {
+//     const realm = useRealm()
+//     const httpCall = await fetch(`${url}/chat/domain/${sector._id}`, {
+//         headers: {
+//             Authorization: "Bearer " + accessToken,
+//         },
+//     })
+//     const res = await httpCall.json()
+//     if (res.success === true) {
+//         if (res.domain) {
+//             setSearchRes(prev => prev.filter(i => i._id !== sector._id))
+//             realm.write(() => {
+//                 realm.create("Sector", sector)
+//                 realm.create("Domain", res.domain)
+//             })
+//             showSnackBar(`You joined ${sector.title}`)
+//         } else {
+//             showSnackBar("can't join this sector")
+//             setSearchRes(prev => prev.filter(i => i._id !== sector._id))
+//         }
+//     }
+// }
+
+
+const joinPublicSector = async (sector) => {
+    const realm = useRealm()
+    const httpCall = await fetch(`${url}/user/${sector._id}`, {
+        method: "PATCH",
+        headers: {
+            Authorization: "Bearer " + accessToken,
+        }
+    })
+    const res = await httpCall.json()
+    if (res.success === true) {
+        const foundDomain = realm.objectForPrimaryKey("Domain", sector.domain_id)
+        if (foundDomain) {
+            setSearchRes(prev => prev.filter(i => i._id !== sector._id))
+            console.log(res)
+            realm.write(() => {
+                realm.create("Sector", sector)
+            })
+            showSnackBar(`You joined ${sector.title} of ${foundDomain.name}`)
+        }
+        else {
+            const httpCall = await fetch(`${url}/chat/domain/${sector._id}`, {
+                headers: {
+                    Authorization: "Bearer " + accessToken,
+                },
+            })
+            const res = await httpCall.json()
+            if (res.success === true) {
+                if (res.domain) {
+                    setSearchRes(prev => prev.filter(i => i._id !== sector._id))
+                    realm.write(() => {
+                        realm.create("Sector", sector)
+                        realm.create("Domain", res.domain)
+                    })
+                    showSnackBar(`You joined ${sector.title} of ${foundDomain.name}`)
+                }
+                else {
+                    showSnackBar("can't join this sector")
+                    setSearchRes(prev => prev.filter(i => i._id !== sector._id))
+                }
+            }
+        }
+    }
+}
+
+
+function ListHeaderComponent({ domains, currDomainId, searchRes, query, clicked }) {
+    const accessToken = useToken((token) => token.accessToken)
+    return (
+        <ScrollView
+            keyboardShouldPersistTaps="always"
+            showsHorizontalScrollIndicator={false}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[styles.domainView]}>
+            {
+                [...(domains ?? [])]
+                    .filter((item) => {
+                        if (!query) return true;
+                        return item.name.toLowerCase().includes(query);
+                    }).sort((a, b) => {
+                        if (query) {
+                            const aVal = a.name.toLowerCase();
+                            const bVal = b.name.toLowerCase();
+                            const aIndex = aVal.indexOf(query);
+                            const bIndex = bVal.indexOf(query);
+                            if (aIndex === -1 && bIndex === -1) return 0;
+                            if (aIndex === -1) return 1;
+                            if (bIndex === -1) return -1;
+                            return aIndex - bIndex;
+                        }
+                        const isPinnedA = a.pinned === true;
+                        const isPinnedB = b.pinned === true;
+                        if (isPinnedA && !isPinnedB) return -1;
+                        if (!isPinnedA && isPinnedB) return 1;
+                        return new Date(b.time || b.updatedAt) - new Date(a.time || a.updatedAt);
+                    })?.map((i, index) => {
+                        return (
+                            <Animated.View key={i._id || i.id} style={[{ alignItems: "center", maxWidth: 46 }]}>
+                                {i.pinned && <Mci name="pin" color="#fffe" size={16} style={{ zIndex: 1, position: "absolute", top: -4, left: 39 }} />}
+                                <Tooltip title={i.name}>
+                                    <Image
+                                        style={styles.avatarImg}
+                                        source={{ uri: `${url}/chat/sector_img/${i._id}`, headers: { Authorization: "Bearer " + "accessToken" } }}
+                                        onPress={() => {
+                                            useDomain.getState().setCurrDomainId(i._id)
+                                            useChatBoxSectorId.getState().setChatBoxSectorId("")
+                                            clicked()
+                                        }}
+                                    />
+                                </Tooltip>
+                                <Text numberOfLines={0} ellipsizeMode="tail" style={{ fontSize: 10, fontWeight: 600, textAlign: "center", color: "#fff" }}>{i.name?.replaceAll(" ", "\n")}</Text>
+                                <Oct name="dot-fill" size={7} color={i?._id === currDomainId ? "#fff" : "#449"} />
+                            </Animated.View>
+                        );
+                    })
+            }
+
+            <View style={[styles.searchRes, { display: searchRes.length === 0 ? "none" : "flex" }]}>
+                {searchRes.map((i) => (
+                    <TouchableOpacity key={Math.random()} style={{ alignItems: "center", maxWidth: 40 }} onPress={() => { joinPublicSector(i) }}>
+                        <Avatar.Image
+                            source={{ uri: `${url}/chat/sector_img/${i._id}`, headers: { Authorization: "Bearer " + accessToken } }}
+                            size={40}
+                        />
+                        <Text numberOfLines={3} ellipsizeMode="tail" style={{ fontSize: 10, fontWeight: 600, textAlign: "center", color: "#fff" }}>{i.title?.replaceAll(" ", "\n")}</Text>
+                    </TouchableOpacity>
+                ))}
+            </View>
+        </ScrollView>
+    )
+}
+
+function useDebouncedValue(value, delay = 10000) {
+    const [debouncedValue, setDebouncedValue] = useState(value);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedValue(value);
+        }, delay);
+
+        return () => clearTimeout(timer);
+    }, [value, delay]);
+
+    return debouncedValue;
+}
+
+export default function ResizableComponent({ navigation, setChatBoxVisible }) {
     const [searchQuery, setSearchQuery] = useState("");
+    const query = searchQuery?.trim().toLowerCase()
+
+    const realm = useRealm()
+    const domainDB = useQuery("Domain");
+    const sectorDB = useQuery("Sector");
+    const dataDB = useQuery('Data').filtered('note CONTAINS[c] $0', useDebouncedValue(query, 10000));
+    const domains = [...domainDB]
+    const sectors = sectorDB.map((s) => ({
+        _id: s._id,
+        domain_id: s.domain_id,
+        title: s.title
+    }));
+    const notes = useMemo(() => [...dataDB], [dataDB]);
+
+    const { currDomainId, setCurrDomainId } = useDomain()
+    const { chatBoxSectorId, setChatBoxSectorId } = useChatBoxSectorId()
+    const { accessToken } = useToken()
     const [searchRes, setSearchRes] = useState([])
     const [numberOfLines, setNumberOfLines] = useState(1)
     const [clearIcon, setClearIcon] = useState(true);
-    const matchCheck = searchQuery.toUpperCase();
     const componentWidth = useSharedValue(initialWidth);
     const scale = useSharedValue(1);
-    const dd = matchCheck == "" ? domains : domains?.filter(i => i.name?.toUpperCase().substr(i.name.toUpperCase().indexOf(matchCheck), matchCheck.length) == matchCheck)
     const textBar = useRef(null)
 
     const getClosestSnapPoint = (currentWidth) => {
@@ -46,12 +250,8 @@ export default function ResizableComponent({ navigation }) {
         return closest;
     }
 
-    const saveCurrDomain = async (id) => {
-        await AsyncStorage.setItem("currDomain", id)
-    }
-
-    const dismissKeyboard = () => {
-        Keyboard.dismiss()
+    const dismissKeyboard = async () => {
+        await KeyboardController.dismiss()
     }
 
     const panGesture = Gesture.Pan()
@@ -76,15 +276,9 @@ export default function ResizableComponent({ navigation }) {
         };
     });
 
-    const avatarStyle = useAnimatedStyle(() => {
-        return {
-            transform: [{ scale: scale.value }],
-        };
-    })
-
     const [debounceTimer, setDebounceTimer] = useState(null);
     const webSearch = async () => {
-        const httpCall = await fetch(`${url}/chat/sector?q=${searchQuery}`, {
+        const httpCall = await fetch(`${url}/chat/sectors?q=${searchQuery}`, {
             headers: {
                 Authorization: "Bearer " + accessToken,
             }
@@ -96,62 +290,6 @@ export default function ResizableComponent({ navigation }) {
                 const newItems = res.data.filter(item => !existingIds.has(item._id));
                 return [...newItems, ...prev];
             })
-        }
-    }
-
-    const addSectorDomain = async (sector) => {
-        const httpCall = await fetch(`${url}/chat/domain/${sector._id}`, {
-            headers: {
-                Authorization: "Bearer " + accessToken,
-            }
-        })
-        const res = await httpCall.json()
-        if (res.success === true) {
-            const socket = await initSocket(accessToken);
-            socket.emit("joinSectors")
-            if (res.data.length >= 1) {
-                setSearchRes(prev => prev.filter(i => i._id !== sector._id))
-                setDomains(prev => [...res.data, ...prev])
-                showSnackBar(`You joined ${sector.title}`)
-                componentWidth.value !== initialWidth && (componentWidth.value = initialWidth)
-            } else {
-                showSnackBar("can't join this sector")
-            }
-        }
-    }
-
-    const joinSector = async (sector) => {
-        sector.data = []
-        const httpCall = await fetch(`${url}/user/${sector._id}`, {
-            method: "PATCH",
-            headers: {
-                Authorization: "Bearer " + accessToken,
-            }
-        })
-        const res = await httpCall.json()
-        if (res.success === true) {
-            const foundDomain = domains.find(i => i._id === sector.domain_id)
-            if (foundDomain) {
-                setSearchRes(prev => prev.filter(i => i._id !== sector._id))
-                setDomains(prev =>
-                    prev.map(i => {
-                        if (i._id === sector.domain_id) {
-                            return {
-                                ...i,
-                                sectors: [sector, ...i.sectors]
-                            };
-                        } else {
-                            return i;
-                        }
-                    })
-                )
-                setCurrDomainId(sector.domain_id)
-                saveCurrDomain(sector.domain_id)
-                showSnackBar(`You joined ${sector.title}`)
-                componentWidth.value !== initialWidth && (componentWidth.value = initialWidth)
-            } else {
-                addSectorDomain(sector)
-            }
         }
     }
 
@@ -168,6 +306,69 @@ export default function ResizableComponent({ navigation }) {
         return () => clearTimeout(timer)
     }, [searchQuery])
 
+    const clicked = useCallback(() => {
+        setChatBoxVisible(true);
+        if (componentWidth.value !== initialWidth) {
+            componentWidth.value = initialWidth;
+        }
+        KeyboardController.dismiss()
+    }, [initialWidth]);
+
+    const DATA = [
+        {
+            title: "sectors",
+            data: [...(sectors ?? [])]
+                .filter((item) => {
+                    if (!query) return false;
+                    return item.title.toLowerCase().includes(query);
+                })
+                .sort((a, b) => {
+                    if (query) {
+                        const aVal = a.title?.toLowerCase() ?? '';
+                        const bVal = b.title?.toLowerCase() ?? '';
+                        const aIndex = aVal.indexOf(query);
+                        const bIndex = bVal.indexOf(query);
+                        if (aIndex === -1 && bIndex === -1) return 0;
+                        if (aIndex === -1) return 1;
+                        if (bIndex === -1) return -1;
+                        return aIndex - bIndex;
+                    }
+                    return new Date(b.time || 0) - new Date(a.time || 0);
+                }),
+            renderItem: ({ item, index }) => <RenderSectors item={item} index={index} clicked={clicked} />
+        },
+        {
+            title: "notes",
+            data: [...(notes ?? [])]
+                .filter((item) => {
+                    if (!query) return false;
+                    return item.note.toLowerCase().includes(query);
+                }).sort((a, b) => {
+                    const aSectorMatch = a.sector_id === chatBoxSectorId ? 0 : 1;
+                    const bSectorMatch = b.sector_id === chatBoxSectorId ? 0 : 1;
+                    if (aSectorMatch !== bSectorMatch) return aSectorMatch - bSectorMatch;
+
+                    const aDomainMatch = a.domain_id === currDomainId ? 0 : 1;
+                    const bDomainMatch = b.domain_id === currDomainId ? 0 : 1;
+                    if (aDomainMatch !== bDomainMatch) return aDomainMatch - bDomainMatch;
+
+                    if (query) {
+                        const aVal = a.note.toLowerCase();
+                        const bVal = b.note.toLowerCase();
+                        const aIndex = aVal.indexOf(query);
+                        const bIndex = bVal.indexOf(query);
+
+                        if (aIndex === -1 && bIndex !== -1) return 1;
+                        if (aIndex !== -1 && bIndex === -1) return -1;
+                        if (aIndex !== bIndex) return aIndex - bIndex;
+                    }
+
+                    return new Date(b.createdAt) - new Date(a.createdAt);
+                }),
+            renderItem: ({ item, index }) => <RenderData item={item} index={index} clicked={clicked} />
+        }
+    ];
+
     return (
         <Animated.View style={[styles.resizableView, resizableStyle]}>
             <Searchbar
@@ -180,90 +381,26 @@ export default function ResizableComponent({ navigation }) {
                     setNumberOfLines(4);
                     textBar.current.focus()
                 }}
-                clearIcon={clearIcon ? null : () => null}
+                // clearIcon={clearIcon ? null : () => null}
                 inputStyle={styles.searchBarInputStyle}
                 style={styles.searchBarStyle}
             />
 
-            <View style={{ marginBottom: 8 }}>
+            <View style={{ marginBottom: 8, alignSelf: "center" }}>
                 <Mci name="plus" color="#fff" size={36} onPress={() => navigation.navigate("addDomain")} />
             </View>
 
-            <ScrollView
-                keyboardShouldPersistTaps="always"
-                showsHorizontalScrollIndicator={false}
+            <SectionList
+                sections={DATA}
+                keyExtractor={(item, index) => item._id || item.id}
+                contentContainerStyle={{ marginStart: 5 }}
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={styles.domainView}>
-                {
-                    dd?.length >= 1 && dd.sort((a, b) => {
-                        const query = searchQuery?.trim().toLowerCase();
-                        if (query) {
-                            const aVal = a.name.toLowerCase();
-                            const bVal = b.name.toLowerCase();
-                            const aIndex = aVal.indexOf(query);
-                            const bIndex = bVal.indexOf(query);
-                            if (aIndex === -1 && bIndex === -1) return 0;
-                            if (aIndex === -1) return 1;
-                            if (bIndex === -1) return -1;
-                            return aIndex - bIndex;
-                        }
-                        const isPinnedA = a.pinned === true;
-                        const isPinnedB = b.pinned === true;
-                        if (isPinnedA && !isPinnedB) return -1;
-                        if (!isPinnedA && isPinnedB) return 1;
-                        return new Date(b.time || b.updatedAt) - new Date(a.time || a.updatedAt);
-                    }).concat([{ id: 1 }, { id: 2 }, { id: 3 }])?.map((i, index) => {
-                        return (
-                            <Animated.View key={i._id || i.id} style={[{ alignItems: "center", maxWidth: 46}, avatarStyle]}>
-                                {i.pinned && <Mci name="pin" color="#fffe" size={16} style={{ zIndex: 2, position: "absolute", top: 2, left: 38 }} />}
-                                {i._id ?
-                                    <Tooltip title={
-                                        i.name
-                                        // `${i.sectors?.length}sectors ${i.sectors?.reduce?.((acc, i) => {
-                                        //     return (acc + i.data?.length)
-                                        // }, 0)}issues`
-                                    }>
-                                        <Image
-                                            style={styles.avatarImg}
-                                            source={{ uri: `${url}/chat/sector_img/${i.img}`, headers: { Authorization: "Bearer " + accessToken } }}
-                                            onPress={() => {
-                                                if (currDomainId !== i._id) {
-                                                    setCurrDomainId(i._id); saveCurrDomain(i._id);
-                                                }
-                                                setChatBoxSectorId("")
-                                                dismissKeyboard();
-                                                componentWidth.value !== initialWidth && (componentWidth.value = initialWidth);
-                                                searchQuery && setSearchQuery("")
-                                            }}
-                                        />
-                                    </Tooltip>
-                                    : <View style={{ width: 46 }} />
-                                }
-                                <Text numberOfLines={numberOfLines} ellipsizeMode="tail" style={{ fontSize: 10, fontWeight: 600, textAlign: "center", color: "#fff" }}>{i.name?.replaceAll(" ", "\n")}</Text>
-                                <Oct name="dot-fill" size={7} color={i?._id === currDomainId ? "#fff" : "#449"} />
-                            </Animated.View>
-                        );
-                    })
-                }
-
-                <View style={[styles.domainView, searchRes.length > 3 && styles.searchRes]}>
-                    {searchRes.concat([{ id: 11 }, { id: 22 }, { id: 33 }]).map((i) => (
-                        <TouchableOpacity key={i._id || i.id} style={{ alignItems: "center", maxWidth: 46 }} onPress={() => { joinSector(i) }}>
-                            {i._id ?
-                                <Avatar.Image
-                                    source={{ uri: `${url}/chat/sector_img/${i.img}`, headers: { Authorization: "Bearer " + accessToken } }}
-                                    size={46}
-                                />
-                                : <View style={{ width: 46 }} />
-                            }
-                            <Text numberOfLines={3} ellipsizeMode="tail" style={{ fontSize: 10, fontWeight: 600, textAlign: "center", color: "#fff" }}>{i.title?.replaceAll(" ", "\n")}</Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
-            </ScrollView>
+                keyboardShouldPersistTaps="always"
+                ListHeaderComponent={() => <ListHeaderComponent domains={domains} currDomainId={currDomainId} searchRes={searchRes} query={query} clicked={clicked} />}
+            />
 
             <GestureDetector gesture={panGesture}>
-                <View style={[styles.edge]}>
+                <View style={[styles.dragHandle]}>
                     <Mci name="drag-vertical-variant" size={30} color="#fff" />
                 </View>
             </GestureDetector>
@@ -275,37 +412,37 @@ const styles = StyleSheet.create({
     avatarImg: {
         width: 46,
         height: 46,
-        borderRadius: 23,
-        // backgroundColor: "#eee"
+        borderRadius: 10,
+        overflow: 'hidden',
+        backgroundColor: "#eee"
     },
     domainView: {
-        paddingBottom: 40,
-        paddingTop: 16,
-        paddingHorizontal: 8,
-        flexDirection: "row",
         flexWrap: "wrap",
-        numColumns: 4,
+        flexDirection: "row",
         columnGap: 46,
         rowGap: 8,
-        justifyContent: "center",
+        marginTop: 4,
+        marginBottom: 20
     },
-    edge: {
+    dragHandle: {
         position: "absolute",
         height: height - 40,
         right: -15,
         justifyContent: "center",
     },
+    fisrtSector: {
+        paddingTop: 20,
+        borderTopWidth: 1,
+        borderColor: "#ccc"
+    },
     resizableView: {
         height: "100%",
         backgroundColor: "#449",
         padding: 10,
-        paddingStart: 7,
-        paddingBottom: 46,
+        paddingStart: 10,
+        paddingBottom: 56,
         position: "absolute",
-        left: 0,
-        top: 0,
         zIndex: 3,
-        alignItems: "center",
     },
     searchBarInputStyle: {
         height: 60,
@@ -320,12 +457,17 @@ const styles = StyleSheet.create({
         width: "90%",
         height: 35,
         marginBottom: 16,
+        alignSelf: "center",
         backgroundColor: "#fff",
     },
     searchRes: {
-        display: "block",
-        paddingTop: 16,
-        borderTopWidth: 0.5,
+        backgroundColor: "#0008",
+        padding: 4,
+        flexWrap: "wrap",
+        columnGap: 10,
+        rowGap: 8,
+        flexDirection: "row",
+        borderRadius: 8,
         borderTopColor: "#66b"
-    }
+    },
 })

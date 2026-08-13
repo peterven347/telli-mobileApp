@@ -3,7 +3,7 @@ import { Alert, Image, Pressable, StyleSheet, Text, TouchableOpacity, View } fro
 import { useFocusEffect } from "@react-navigation/native";
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import { url } from '../../../apis/socket';
-import { postDate } from "../../../../utils/dateFormats";
+import { postDate } from "../../../utils/dateFormats";
 import { usePostData } from "../../../store/useStore";
 import FlatListandBottomSheet from "./FlatListandBottomSheet";
 import MemoizedImage from "./MemoizedImage";

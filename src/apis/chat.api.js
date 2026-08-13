@@ -1,11 +1,12 @@
-import * as Keychain from "react-native-keychain";
 import Crypto from "react-native-quick-crypto";
 import { BSON } from "realm";
 import { Buffer } from "buffer";
 import { usePending, useToken, useUser } from "../store/useStore";
-import { disconnectSocket, refreshSocketToken, socketEmit, url } from "./socket";
-import { isSameDay } from "../../utils/isSameDay";
-import showSnackBar from "../../utils/snackBar";
+import { socketEmit, url } from "./socket";
+import { isSameDay } from "../utils/isSameDay";
+import showSnackBar from "../utils/snackBar";
+import { Alert } from "react-native";
+import { uploadFile } from "../utils/uploadFile"
 
 export const CHAT_URL = `${url}/chat`
 const {
@@ -19,35 +20,6 @@ const { user } = useUser.getState()
 function midnightTimestamp() {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
-    // return Date.now()
-};
-
-export const refreshAccessToken = async () => {
-    const { accessToken, setAccessToken } = useToken.getState()
-    const refreshToken = await Keychain.getGenericPassword({ service: "refreshToken" });
-    const httpCall = await fetch(`${url}/user/refresh-access-token`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: "Bearer " + accessToken
-        },
-        body: JSON.stringify({
-            refreshToken: refreshToken.password,
-        })
-    })
-    const res = await httpCall.json()
-    console.log(res)
-    if (res.success === true) {
-        refreshSocketToken(res.accessToken)
-        await setAccessToken(res.accessToken)
-        return (res.accessToken)
-    } else {
-        if (res.message === "log in") {
-            disconnectSocket()
-            await setAccessToken("")
-        }
-        return null
-    }
 };
 
 export const sendPendingVotes = async (issuesId) => {
@@ -113,42 +85,53 @@ export const emitMessage = async (message, publicKey) => {
     const sectorId = message.sector_id
     const { accessToken } = useToken.getState()
     try {
-        if (message.uri) {
-            const formData = new FormData();
-            formData.append("file", {
-                uri: message.uri,
-                type: message.type,
-                name: message.name,
-                // name: `${user._id}-${sectorId}-${message.name}`,
-            });
-            const httpCall = await fetch(`${url}/chat/message/${sectorId}`, {
-                headers: {
-                    Authorization: `Bearer ${accessToken}`,
-                },
-                method: "POST",
-                body: formData,
-            });
-            const res = await httpCall.json();
-            if (res.exp) {
-                const accessToken_ = await refreshAccessToken();
-                if (accessToken_) {
-                    httpCall();
-                } else {
-                    console.log("repeat");
-                }
-            } else if (res.success === false) {
-                showSnackBar("an error occured");
-            } else if (res.success === true) {
-                const { note, ...rest } = message
-                socketEmit("message", { ...rest, })
-                console.log("uploaded file")
+        if (message.domain_id === "ccccccc") {
+            if (message.uri) {
+                // const uploadId = await uploadFile({
+                //     filePath: message.uri,
+                //     fileName: message.name,
+                //     recipientPublicKeyPem: publicKey,
+                //     apiBaseUrl: url,
+                //     authToken: accessToken
+                // })
+                // if(uploadId) {
+                //     const secureMessage = await encrypt({...message, uploadId}, publicKey)
+                //     socketEmit("direct-message", { buf: secureMessage, sectorId: message.sector_id, id: message.id })
+                // }
+            } else {   
+                const secureMessage = await encrypt(message, publicKey)
+                socketEmit("direct-message", { buf: secureMessage, sectorId: message.sector_id, id: message.id })
             }
         } else {
-            // const { id, domain_id, sector_id, ...rest } = message
-            if (message.domain_id === "ccccccc") {
-                const secureMessage = await encrypt(message, publicKey)
-                // const secureMessage = publicEncrypt({ key: publicKey }, Buffer.from(JSON.stringify(message)))
-                socketEmit("direct-message", { buf: secureMessage, sectorId: message.sector_id, id: message.id })
+            if (message.uri) {
+                const formData = new FormData();
+                formData.append("file", {
+                    uri: message.uri,
+                    type: message.type,
+                    name: message.name,
+                });
+                const httpCall = await fetch(`${url}/chat/message/${sectorId}`, {
+                    headers: {
+                        Authorization: `Bearer ${accessToken}`,
+                    },
+                    method: "POST",
+                    body: formData,
+                });
+                const res = await httpCall.json();
+                if (res.exp) {
+                    const accessToken_ = await refreshAccessToken();
+                    if (accessToken_) {
+                        httpCall();
+                    } else {
+                        console.log("repeat");
+                    }
+                } else if (res.success === false) {
+                    console.log(res)
+                    showSnackBar("an error occured");
+                } else if (res.success === true) {
+                    socketEmit("sector-message", message)
+                    console.log("uploaded file")
+                }
             } else {
                 socketEmit("sector-message", message)
             }
@@ -163,6 +146,7 @@ export const appendMessage = async (data, sectorId, domainId, time, realm, publi
     const message = typeof data === "string" ?
         {
             id: id,
+            type: "note",
             domain_id: domainId,
             sector_id: sectorId,
             creator_id: user._id,
@@ -177,14 +161,14 @@ export const appendMessage = async (data, sectorId, domainId, time, realm, publi
             creator_id: user._id,
             createdAt: Date.now(),
             type: data.type,
-            sourceUri: data.sourceUri || `file://${data.path}`,
-            uri: data.localUri || `file://${data.path}`,
+            sourceUri: data.sourceUri || data.uri,
+            uri: data.localUri || data.uri,
             name: data.name ? `${Date.now()}-${data.name}` : `${Date.now()}-Telli-img.jpg`,
             size: data.size
         }
     realm.write(() => {
         if (!isSameDay(time)) {
-            realm.create("Data", { id: new BSON.ObjectId(), domain_id: domainId, sector_id: sectorId, creator_id: "user", createdAt: midnightTimestamp(), dateInfo: Date.now().toString() })
+            realm.create("Data", { id: new BSON.ObjectId(), type: "date-info", domain_id: domainId, sector_id: sectorId, creator_id: "user", createdAt: midnightTimestamp(), dateInfo: Date.now().toString() })
         }
         realm.create("Data", message)
         const sector = realm.objectForPrimaryKey("Sector", sectorId);
@@ -198,19 +182,3 @@ export const appendMessage = async (data, sectorId, domainId, time, realm, publi
     })
     emitMessage(message, publicKey)
 };
-
-let delay = 125
-let totalTimeout = 0
-// useEffect(() => {
-//     let timer;
-//     const timeout = totalTimeout
-//     // console.log(fetchedSectorIds)
-//     if (!fetchedSectorIds.includes(chatBoxSectorId)) {
-//         timer = setTimeout(() => {
-//             getIssue(currDomainId, chatBoxSectorId, skip)
-//         }, timeout);
-//         delay += 125;
-//         totalTimeout += delay
-//     }
-//     return () => clearTimeout(timer)
-// }, [currDomainId])
