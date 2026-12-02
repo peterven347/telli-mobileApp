@@ -7,7 +7,8 @@ import 'react-native-get-random-values';
 import * as Keychain from "react-native-keychain"
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Crypto from "react-native-quick-crypto";
-import notifee, { AndroidGroupAlertBehavior, AndroidImportance, AndroidCategory, EventType } from '@notifee/react-native';
+import notifee, { AndroidColor, AndroidGroupAlertBehavior, AndroidImportance, AndroidCategory, AndroidVisibility, EventType } from '@notifee/react-native';
+import InCallManager from 'react-native-incall-manager';
 import Realm, { BSON } from 'realm';
 import { Alert, AppRegistry } from 'react-native';
 import { getApp } from '@react-native-firebase/app';
@@ -18,10 +19,21 @@ import { isSameDay } from './src/utils/isSameDay';
 import { createChat } from './src/utils/createChat';
 import { decrypt } from './src/utils/decrypt';
 import { findContactByPhoneNumber } from './src/utils/findContactByPhoneNumber';
-import { name as appName } from './app.json';
-import App from './App';
-import { navigationRef } from './navigationRef';
 import { useCallStore } from './src/store/useStore';
+import { name as appName } from './app.json';
+import { navigationRef } from './navigationRef';
+import App from './App';
+
+
+notifee.registerForegroundService((notification) => {
+    return new Promise(() => {
+        // notifee.onForegroundEvent(({ type, detail }) => {
+        //     if (type === EventType.ACTION_PRESS && detail.pressAction.id === 'stop') {
+        //         notifee.stopForegroundService();
+        //     }
+        // });
+    });
+});
 
 const messaging = getMessaging(getApp());
 const {
@@ -49,10 +61,10 @@ const displayNotification = async (message) => {
             groupId: groupId,
             groupSummary: true,
             groupAlertBehavior: AndroidGroupAlertBehavior.SUMMARY,
-            // circularLargeIcon: true,
-            // largeIcon: `${url}/chat/sector_img/${message.img}.jpg`,
-            // smallIcon: 'splashscreen',
-            // color: "#6666BB",
+            circularLargeIcon: true,
+            largeIcon: `${url}/chat/sector_img/${message.id}.jpg`,
+            smallIcon: 'splashscreen',
+            color: "#6666BB",
             pressAction: {
                 id: 'chat',
             },
@@ -67,11 +79,31 @@ const displayNotification = async (message) => {
             groupId: groupId,
             groupAlertBehavior: AndroidGroupAlertBehavior.SUMMARY,
             circularLargeIcon: true,
-            largeIcon: `${url}/chat/sector_img/${message.img}.jpg`,
+            largeIcon: `${url}/chat/sector_img/${message.id}.jpg`,
             smallIcon: 'splashscreen',
             color: "#6666BB",
             timestamp: Date.now(),
             showTimestamp: true,
+            style: {
+                type: AndroidStyle.MESSAGING,
+                group: true,
+                person: {
+                    name: "user",
+                    icon: "https://picsum.photos/id/0/5000/3333"
+                },
+                messages: [
+                    {
+                        text: message.body,
+                        timestamp: Date.now(),
+                        person: {
+                            // uri: ,
+                            name: JSON.stringify(message),
+                            icon: "https://picsum.photos/id/0/5000/3333",
+                            id: message.id
+                        }
+                    }
+                ]
+            }
         },
         ios: {
             threadId: groupId
@@ -90,7 +122,11 @@ const displayCallNotification = async (caller) => {
         },
         android: {
             channelId: 'calls',
+            asForegroundService: true,
+            color: AndroidColor.RED,
+            colorized: true,
             category: AndroidCategory.CALL,
+            visibility: AndroidVisibility.PUBLIC,
             importance: AndroidImportance.HIGH,
             circularLargeIcon: true,
             smallIcon: 'splashscreen',
@@ -115,33 +151,40 @@ const displayCallNotification = async (caller) => {
                     },
                 },
             ],
-            autoCancel: false,
             ongoing: true,
-            loopSound: true
+            autoCancel: false,
+            // loopSound: true,
+            timestamp: Date.now(),
+            showTimestamp: true,
         },
     });
-}
+};
+
 
 async function handleAnswerCall(notification) {
-    await notifee.cancelNotification(notification.id);
+    InCallManager.stopRingtone();
+    InCallManager.stop();
+    // await notifee.cancelNotification(notification.id);
     await AsyncStorage.setItem("pendingCallData", JSON.stringify(notification.data));
     if (navigationRef.isReady()) {
         navigationRef.navigate('peerCall');
     }
-}
+};
 
 async function handleDeclineCall(notification) {
-    await notifee.cancelNotification(notification.id);
-    // signal decline
-    // e.g. socket.emit('call-declined', { roomId, callerId });
-}
+    console.log(notification.data.roomId)
+    InCallManager.stopRingtone();
+    InCallManager.stop();
+    socketEmit("ignore-call", "room1");
+    // await notifee.cancelNotification(notification.id);
+};
 
 notifee.onForegroundEvent(({ type, detail }) => {
     if (detail.pressAction?.id === 'answer') {
         console.log(1)
     }
     if (detail.pressAction?.id === 'decline') {
-        notifee.cancelNotification(detail.notification.id);
+        // notifee.cancelNotification(detail.notification.id);
         console.log(2)
         // send decline signal to caller
     }
@@ -168,15 +211,11 @@ onMessage(messaging, async remoteMessage => {
     const decrypted = await decrypt(buf);
     const message = JSON.parse(decrypted)
 
-    // if (message.uri) {
-    //     downloadFile(`${url}/chat/${message.name}`, message.name)
-    // }
-
     const sector = realm.objectForPrimaryKey('Sector', message.creator_id);
     if (!sector) {
         const title = await findContactByPhoneNumber(creator_number)
         createChat(creator_number, { ...message })
-        displayNotification({ title: title, body: message.note, img: message.creator_id })
+        displayNotification({ title: title, body: message.note, id: message.creator_id })
     } else {
         realm.write(() => {
             if (!isSameDay(sector.time)) {
@@ -192,7 +231,7 @@ onMessage(messaging, async remoteMessage => {
                 domain.time = Date.now()
             }
         })
-        displayNotification({ title: sector.title, body: message.note, img: message.creator_id })
+        displayNotification({ title: sector.title, body: message.note, id: message.creator_id })
     }
     socketEmit("ackMessages", { streamKey, ids: [redisId] })
     // realm.close()
@@ -205,37 +244,36 @@ setBackgroundMessageHandler(messaging, async remoteMessage => {
         const { buf, creator_number, _id, redisId, streamKey, time } = remoteMessage.data
         if (!buf) return;
         const decrypted = await decrypt(buf);
-        const message = JSON.parse(decrypted)
+        const message = await JSON.parse(decrypted)
         const sector = realm.objectForPrimaryKey('Sector', message.creator_id);
         if (!sector) {
             const title = await findContactByPhoneNumber(creator_number)
             createChat(creator_number, { ...message })
-            displayNotification({ title: title, body: message.note, img: message.creator_id })
+            displayNotification({ title: title, body: message.note, id: message.creator_id })
         } else {
             realm.write(() => {
                 if (!isSameDay(sector.time)) {
                     realm.create("Data", { id: new BSON.ObjectId(), type: "date-info", domain_id: message.domain_id, sector_id: message.creator_id, creator_id: message.creator_id, createdAt: midnightTimestamp() })
                 }
-                realm.create("Data", { ...message, sector_id: message.creator_id, _id: _id, id: new BSON.ObjectId(message.id) })
+                realm.create("Data", { ...message, sector_id: new BSON.ObjectId(message.creator_id), _id: _id, id: new BSON.ObjectId(message.id) })
                 if (sector) {
                     sector.time = Number(time)
                     sector.unread = sector.unread + 1
                 }
-                const domain = realm.objectForPrimaryKey("Domain", message.domain_id);
+                const domain = realm.objectForPrimaryKey("Domain", new BSON.ObjectId(message.domain_id));
                 if (domain) {
                     domain.time = Date.now()
                 }
             })
-            displayNotification({ title: sector.title, body: message.note, img: message.creator_id })
+            displayNotification({ title: sector.title, body: message.note, id: message.creator_id })
         }
         socketEmit("ackMessages", { streamKey, ids: [redisId] })
     }
     if (ACTION === "join-call") {
-        console.log( remoteMessage.data)
-        const { roomId, creatorId, arg } = remoteMessage.data
-        const sector = realm.objectForPrimaryKey("Sector", creatorId)
-        console.log({ name: sector.title, id: creatorId, roomId, arg })
-        displayCallNotification({ name: sector.title, id: creatorId, roomId, arg })
+        const { roomId, creatorId, arg } = remoteMessage.data //request phone number too for undefined sector.title
+        const sector = realm.objectForPrimaryKey("Sector", new BSON.ObjectId(creatorId))
+
+        displayCallNotification({ name: sector?.title, id: creatorId, arg: JSON.parse(arg), roomId })
     }
     // realm.close()
 });
@@ -284,6 +322,7 @@ async function setupNotificationChannels() {
             vibration: true,
             vibrationPattern: [300, 500],
         });
+
     } catch (e) {
         console.error('Error creating notification channels:', e);
     }

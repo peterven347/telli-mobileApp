@@ -6,6 +6,7 @@ import { refreshAccessToken, url } from "../../../../apis/socket"
 import { useRealm } from "@realm/react"
 import showSnackBar from "../../../../utils/snackBar";
 import SectorData from '../../../../components/SectorData';
+import { BSON } from "realm"
 
 const emailRegex = /^(?=.{1,256}$)(?=.{1,64}@.{1,255}$)(?=[^@]+@[^@]+\.[a-zA-Z]{2,63}$)^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
 
@@ -46,8 +47,15 @@ export default function AddSector({ navigation, route }) {
             showSnackBar(res.message)
         } else if (res.success === true) {
             showSnackBar("success")
+            console.log(res.sector.members)
             realm.write(() => {
-                realm.create("Sector", res.sector)
+                realm.create("Sector", {
+                    ...res.sector,
+                    domain_id: new BSON.ObjectId(res.sector.domain_id),
+                    creator_id: new BSON.ObjectId(res.sector.creator_id),
+                    _id: new BSON.ObjectId(res.sector._id),
+                    members: res.sector.members.map(i => ({ ...i, _id: new BSON.ObjectId(i._id) }))
+                })
             })
             navigation.navigate("main")
             setSectorName("")

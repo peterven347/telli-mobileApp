@@ -1,22 +1,20 @@
-/* eslint-disable react-native/no-inline-styles */
-import React, { useEffect, useRef, useState } from "react"
+import React, { useEffect, useState } from "react"
+import notifee from '@notifee/react-native';
 import Ion from "react-native-vector-icons/Ionicons"
 import Mci from 'react-native-vector-icons/MaterialCommunityIcons'
 import * as Keychain from "react-native-keychain"
-import notifee from '@notifee/react-native';
-import { AppState, I18nManager, Linking, PermissionsAndroid, Platform, StyleSheet, View } from "react-native"
+import { I18nManager, Linking, StyleSheet, View } from "react-native"
 import { install } from "react-native-quick-crypto"
-import { getApp } from '@react-native-firebase/app'
-import { getMessaging, onMessage, requestPermission } from '@react-native-firebase/messaging'
 import { PaperProvider } from "react-native-paper"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { NavigationContainer } from '@react-navigation/native'
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context"
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { useToken, useSettings } from "./src/store/useStore"
-import { initSocket } from "./src/apis/socket"
-import getContacts from "./src/utils/getContacts"
+import { initSocket, refreshAccessToken, socket } from "./src/apis/socket"
+import { contactPermission } from "./src/utils/permissions";
 import linking from "./src/utils/linking"
 import SnackBarView from "./src/components/SnackBarView"
 
@@ -24,27 +22,18 @@ import Login from "./src/screens/auth/Login"
 import SignUp from "./src/screens/auth/SignUp"
 
 import ChatScreen from "./src/screens/main/ChatScreen"
+import FeedScreen from "./src/screens/main/FeedScreen"
 import GameScreen from "./src/screens/main/GameScreen"
 import ProfileScreen from "./src/screens/main/ProfileScreen"
-import Post from "./src/screens/main/PostScreen"
 import Temp from "./src/screens/main/Temp"
 
 import { navigationRef } from "./navigationRef";
 
 I18nManager.allowRTL(true)
-const Stack = createNativeStackNavigator()
-const Tab = createBottomTabNavigator()
 install();
 
-const requestPermissions = async () => {
-	await notifee.requestPermission()
-	if (Platform.OS === 'android') {
-		const contactsGranted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_CONTACTS)
-		if (contactsGranted) {
-			getContacts()
-		}
-	}
-}
+const Stack = createNativeStackNavigator()
+const Tab = createBottomTabNavigator()
 
 function TabIcons({ focused, route }) {
 	let Icon
@@ -58,7 +47,7 @@ function TabIcons({ focused, route }) {
 			iconx = "chat"
 			sizex = 32
 			break
-		case "post":
+		case "feed":
 			Icon = Mci
 			iconx = "text"
 			sizex = 26
@@ -93,43 +82,72 @@ function renderTabIcon(route, focused) {
 
 function AppContent() {
 	const insets = useSafeAreaInsets()
-	const messaging = getMessaging(getApp())
-	const appState = useRef(AppState.currentState);
 	const { accessToken } = useToken()
-	const { chatTabActive, postTabActive, gameTabActive, tempTabActive } = useSettings()
+	const { chatTabActive, feedTabActive, gameTabActive, tempTabActive } = useSettings()
 	const [refreshToken, setRefreshToken] = useState(null)
 
+	const init = async () => {
+		if (!useSettings.persist.hasHydrated) {
+			await new Promise((resolve) => useSettings.persist.onFinishHydration(resolve));
+		}
+		// SplashScreen.hide();
+		const refreshToken = await Keychain.getGenericPassword({
+			service: "refreshToken",
+		});
+		setRefreshToken(refreshToken);
+		await notifee.requestPermission();
+		await initSocket();
+
+	};
+
 	useEffect(() => {
+		let socketInstance;
+
 		const init = async () => {
-			if (!useSettings.persist.hasHydrated) {
-				await new Promise((resolve) => useSettings.persist.onFinishHydration(resolve));
+			if (!useSettings.persist.hasHydrated()) {
+				await new Promise((resolve) =>
+					useSettings.persist.onFinishHydration(resolve)
+				);
 			}
-			// SplashScreen.hide();
-			// await requestPermission(messaging);
+
 			const refreshToken = await Keychain.getGenericPassword({
 				service: "refreshToken",
 			});
-			setRefreshToken(refreshToken);
-			await initSocket();
-		};
-		init();
-		requestPermissions();
-	}, []);
 
-	useEffect(() => {
-		const subscription = AppState.addEventListener('change', async nextAppState => {
-			if (appState.current.match(/active/) && nextAppState.match(/inactive|background/)) {
-			}
-			appState.current = nextAppState
-		})
-		return () => subscription.remove()
-	}, [])
+			setRefreshToken(refreshToken);
+
+			await notifee.requestPermission();
+
+			socketInstance = await initSocket();
+
+			socketInstance?.on("connect_error", async (err) => {
+				if (err.message === "invalid or expired token") {
+					await refreshAccessToken();
+				} else {
+					console.log("socket error", err);
+				}
+			});
+		};
+
+		init();
+		contactPermission();
+
+		return () => {
+			socketInstance?.off("connect_error");
+		};
+	}, []);
+	
 
 	useEffect(() => {
 		const handleDeepLink = (event) => {
 			console.log('Received URL:', event.url)
 		}
+		const handleLink = async (event) => {
+			const initialUrl = await Linking.getInitialURL()
+			// console.log(initialUrl)
+		}
 		const subscription = Linking.addEventListener('url', handleDeepLink)
+		handleLink()
 		return () => {
 			subscription.remove()
 		}
@@ -148,12 +166,13 @@ function AppContent() {
 					{
 						accessToken ?
 							<Tab.Navigator
+								// initialRouteName="a"
 								screenOptions={({ route }) => ({
 									headerShown: false,
 									tabBarShowLabel: false,
 									tabBarIconStyle: { marginTop: 6 },
 									tabBarItemStyle: {},
-									tabBarStyle: { borderTopWidth: 0, position: "absolute" },
+									tabBarStyle: route.name === "profile" ? { display: "none" } : { borderTopWidth: 0, position: "absolute" },
 									tabBarIcon: ({ focused }) => renderTabIcon(route, focused),
 									tabBarVisibilityAnimationConfig: {
 										hide: {
@@ -172,18 +191,18 @@ function AppContent() {
 									),
 								})}
 							>
-								{tempTabActive && <Tab.Screen name="a" component={Temp} />}
 								{chatTabActive && <Tab.Screen name="chat" component={ChatScreen} />}
-								{postTabActive && <Tab.Screen name="post" component={Post} />}
+								{feedTabActive && <Tab.Screen name="feed" component={FeedScreen} />}
 								{gameTabActive && <Tab.Screen name="game" component={GameScreen} />}
+								{tempTabActive && <Tab.Screen name="a" component={Temp} />}
 								<Tab.Screen name="profile" component={ProfileScreen} />
 							</Tab.Navigator>
 							:
 							<Stack.Navigator
 								initialRouteName={refreshToken ? "login" : "signUp"}
-								screenOptions={{ headerShown: false, animation: "slide_from_right" }}
+								screenOptions={{ headerShown: false }}
 							>
-								<Stack.Screen name="login" component={Login} />
+								<Stack.Screen name="login" component={Login} options={{ animation: "slide_from_right" }} />
 								<Stack.Screen name="signUp" component={SignUp} />
 							</Stack.Navigator>
 					}
@@ -198,7 +217,9 @@ export default function App() {
 	return (
 		<GestureHandlerRootView>
 			<SafeAreaProvider>
-				<AppContent />
+				<KeyboardProvider>
+					<AppContent />
+				</KeyboardProvider>
 			</SafeAreaProvider>
 		</GestureHandlerRootView>
 	);

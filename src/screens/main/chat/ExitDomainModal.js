@@ -8,17 +8,17 @@ import { url } from "../../../apis/socket"
 import Overlay from "../../../components/Overlay"
 import showSnackBar from "../../../utils/snackBar"
 
-export default function ExitDomainModal({ domain, exitDomainModalVisible, setExitDomainModalVisible }) {
-    const { currDomainId, setCurrDomainId } = useDomain()
+export default function ExitDomainModal({ domainName, exitDomainModalVisible, setExitDomainModalVisible }) {
+    const { currDomainId } = useDomain()
     const [loading, setLoading] = useState(false)
     const realm = useRealm()
-    const sectors = useQuery('Sector').filtered('domain_id == $0', currDomainId)
+    const sectors = useQuery('Sector').filtered('domain_id == $0', new BSON.ObjectId(currDomainId))
 
     const exitDomain = async () => {
         setLoading(true)
         try {
             let accessToken = useToken.getState().accessToken
-            const httpCall = await fetch(`${url}/chat/domain/${currDomainId}`, {
+            const httpCall = await fetch(`${url}/chat/domain/${currDomainId.toString()}`, {
                 headers: {
                     "Content-Type": "application/json",
                     Authorization: "Bearer " + accessToken,
@@ -68,7 +68,7 @@ export default function ExitDomainModal({ domain, exitDomainModalVisible, setExi
                     :
                     <View style={styles.modalContainer}>
                         <View style={styles.modalView}>
-                            <Text style={{ textAlign: "center", fontWeight: "bold" }}>{`Exit all sectors in ${domain} ?`}</Text>
+                            <Text style={{ textAlign: "center", fontWeight: "bold" }}>{`Exit all sectors in ${domainName} ?`}</Text>
                             <View style={styles.btnView}>
                                 <TouchableOpacity activeOpacity={0.8} style={[styles.btn, { backgroundColor: '#f44' }]} onPress={exitDomain} >
                                     <Text style={{ color: "#fff" }}>Exit</Text>

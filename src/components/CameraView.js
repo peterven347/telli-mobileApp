@@ -1,15 +1,19 @@
 import React, { useEffect, useRef, useState } from "react"
-import { Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native"
+import { Keyboard, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from "react-native-vision-camera"
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import Fa6 from "react-native-vector-icons/FontAwesome6"
 import RNFS from 'react-native-fs';
+import { useIsFocused } from '@react-navigation/native';
 
-export default function CameraView({ setFiles, close }) {
+export default function CameraView({ setFiles, close, flatListRef }) {
     const camera = useRef(null)
     const { hasPermission, requestPermission } = useCameraPermission()
     const [camSide, setCamSide] = useState("back")
+    const [flashMode, setFlashMode] = useState("on")
     const device = useCameraDevice(camSide);
+    const photoOutput = usePhotoOutput()
+    
     const rotateCamera = () => {
         if (camSide === "back") {
             setCamSide("front")
@@ -18,24 +22,32 @@ export default function CameraView({ setFiles, close }) {
         }
     }
 
-    const photoOutput = usePhotoOutput()
     const capture = async () => {
-        const photo = await photoOutput.capturePhoto({}, {});
+        const photo = await photoOutput.capturePhoto({flashMode: flashMode, enableShutterSound: false }, {});
         const tempPath = await photo.saveToTemporaryFileAsync();
         photo.dispose();
 
-        const filename = `${Date.now()}.jpg`;
-        const permanentPath = `${RNFS.DocumentDirectoryPath}/${filename}`;
+        const fileName = `${Date.now()}.jpg`;
+        const permanentPath = `${RNFS.DocumentDirectoryPath}/${fileName}`;
 
         await RNFS.moveFile(tempPath, permanentPath);
         const fileUri = `file://${permanentPath}`;
-        setFiles(prev => [...prev, { uri: fileUri, type: "image/jpeg" }]);
+        setFiles(prev => {
+            const files = [...prev, { fileName: fileName, uri: fileUri, type: "image/jpeg" }]
+            requestAnimationFrame(() => {
+                flatListRef?.current?.scrollToEnd({ animated: true });
+            });
+            return files
+        });
         close();
     }
 
     useEffect(() => {
+        Keyboard.dismiss()
         if (!hasPermission) requestPermission()
     }, [hasPermission, requestPermission])
+
+    const isFocused = useIsFocused();
 
 
     return (
@@ -60,9 +72,11 @@ export default function CameraView({ setFiles, close }) {
                 style={{ flex: 1 }}
                 device={device}
                 photo={true}
-                isActive={true}
+                isActive={isFocused}
                 outputs={[photoOutput]}
                 enableZoomGesture
+                torchMode={device?.hasTorch && flashMode ? 'on' : 'off'}
+
             />
         </>
     )

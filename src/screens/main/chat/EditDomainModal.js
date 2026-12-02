@@ -3,19 +3,21 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import { Animated, Easing, ActivityIndicator, Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, Image, ScrollView, Pressable } from 'react-native';
 import { RadioButton } from "react-native-paper";
-import { useDomain, useToken } from '../../../store/useStore';
+import { useCloudName, useDomain, useToken } from '../../../store/useStore';
 import { refreshAccessToken } from '../../../apis/socket';
-import {  CHAT_URL } from '../../../apis/chat.api';
+import { CHAT_URL } from '../../../apis/chat.api';
 import showSnackBar from '../../../utils/snackBar';
 import SnackBarView from '../../../components/SnackBarView';
 import { useRealm } from '@realm/react';
+import { BSON } from 'realm';
 
 
 export default function EditDomainModal({ _id, editDomainModalVisible, setEditDomainModalVisible }) {
 	const realm = useRealm()
 	const { currDomainId } = useDomain()
 	const { accessToken } = useToken()
-	let currDomain = realm.objectForPrimaryKey("Domain", currDomainId);
+	const { cloudName } = useCloudName()
+	const currDomain = realm.objectForPrimaryKey("Domain", new BSON.ObjectId(currDomainId));
 
 	const [name, setName] = useState(currDomain?.name);
 	const [image, setImage] = useState({});
@@ -217,9 +219,8 @@ export default function EditDomainModal({ _id, editDomainModalVisible, setEditDo
 			<ScrollView showsVerticalScrollIndicator={false} style={styles.modalContainer}>
 				<Text style={styles.modalText}>{currDomain?.domain}</Text>
 				<TouchableOpacity activeOpacity={0.7} style={styles.imgView} onPress={handleImagePick}>
-					<Image source={{ uri: image.uri ? image.uri : `${CHAT_URL}/sector_img/${currDomain?._id}` }} style={styles.imagePreview} />
+					<Image source={{ uri: image.uri ? image.uri : `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${currDomain._id}` }} style={styles.imagePreview} />
 				</TouchableOpacity>
-
 				<View style={styles.copy}>
 					<TouchableOpacity style={{ flexDirection: "row", columnGap: 6, marginBottom: 4 }} onPress={() => { showSnackBar("link copied!") }}>
 						<Text style={{ color: "#66bd", fontWeight: 500 }}>rp://fghjlkjhgfdsdfghjkiuytrty</Text>

@@ -3,6 +3,7 @@ import { Alert, Animated, Pressable, Share, StyleSheet, useAnimatedValue, View }
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import showSnackBar from '../utils/snackBar';
 import { useQuery, useRealm } from '@realm/react';
+import { BSON } from 'realm';
 
 const onShare = async (data) => {
     try {
@@ -37,7 +38,7 @@ export default function Menu({ navigation, currDomain, menuVisible, setMenuVisib
         }, 300)
     }
     const pinnedCount = useQuery("Domain").filtered("pinned == $0", true)
-    const target = realm.objectForPrimaryKey("Domain",currDomain._id);
+    const target = realm.objectForPrimaryKey("Domain", currDomain._id);
     const pinDomain = async (_id) => {
         if (pinnedCount >= 5 && target && !target.pinned) {
             showSnackBar("You can only pin up to 5 domains")
@@ -49,7 +50,7 @@ export default function Menu({ navigation, currDomain, menuVisible, setMenuVisib
                 item.pinned = !item.pinned;
             }
         });
-        
+
         hideMenu()
     }
 
@@ -76,15 +77,15 @@ export default function Menu({ navigation, currDomain, menuVisible, setMenuVisib
                 <Animated.View style={[styles.dropdown, { height: dropdownHeight }]}>
                     <Mci name="plus" color="#eee" size={26} onPress={() => {
                         hideMenu();
-                        currDomain._id === "ccccccc" ?
-                            navigation.navigate("addContacts", { _id: "ccccccc" })
+                        currDomain._id.equals(new BSON.ObjectId("cccccccccccccccccccccccc")) ?
+                            navigation.navigate("addContacts", { _id: "cccccccccccccccccccccccc" })
                             :
-                            navigation.navigate("addSector", { _id: currDomain._id, status: currDomain.status });
+                            navigation.navigate("addSector", { _id: currDomain._id.toString(), status: currDomain.status });
                     }} />
                     <Mci name={currDomain?.pinned ? "pin-off" : "pin"} color="#eee" size={24} onPress={() => { pinDomain(currDomain._id) }} />
                     <Mci name="share-variant-outline" size={24} color="#eee" onPress={() => {
                         hideMenu();
-                        onShare(currDomain.domain)
+                        onShare(currDomain.name)
                     }} />
                     <Mci name="square-edit-outline" color="#eee" size={24} onPress={() => { setEditDomainModalVisible(true); hideMenu() }} />
                     <Mci name="logout" color="#eee" size={24} onPress={() => { setExitDomainModalVisible(true); hideMenu() }} />

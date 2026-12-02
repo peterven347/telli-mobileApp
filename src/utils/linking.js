@@ -1,9 +1,10 @@
 const linking = {
-    prefixes: ['rsp://', 'https://rsp.com'],
+    prefixes: ['telli://', 'https://telli.com'],
     config: {
 		screens: {
-			Home: 'home',
-			Profile: 'profile',
+			chat: 'chat',
+			feed: 'feed/:id',
+			game: 'game/:Id',
 		},
 	},
 };

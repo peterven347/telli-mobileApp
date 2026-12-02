@@ -20,6 +20,10 @@ buildscript {
     }
 }
 
+subprojects {
+    buildDir = "C:/b/${rootProject.name}/${project.name}"
+}
+
 allprojects {
     repositories {
         google()

@@ -43,7 +43,6 @@ export default function LiveComments({ routeName, channelId }) {
     const translateX = useSharedValue(0)
 
     const keyboard = useAnimatedKeyboard({
-        isStatusBarTranslucentAndroid: true,
     })
     const animatedStyle = useAnimatedStyle(() => ({
         transform: [{ translateX: translateX.value }, { translateY: -keyboard.height.value }],
@@ -85,7 +84,7 @@ export default function LiveComments({ routeName, channelId }) {
                 }
             })
             const res = await httpCall.json()
-            setComments(res)
+            setCommentsData(res)
         } catch (err) {
             console.log(err)
         }

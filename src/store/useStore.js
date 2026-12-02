@@ -1,9 +1,9 @@
 import * as Keychain from 'react-native-keychain';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import InCallManager from 'react-native-incall-manager';
 import { create } from "zustand";
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { socketEmit } from '../apis/socket';
-import InCallManager from 'react-native-incall-manager';
 import { navigationRef } from "../../navigationRef"
 
 const keychainStorage = {
@@ -43,19 +43,25 @@ export const useServerTime = create(
 		{
 			name: "serverTime",
 			storage: createJSONStorage(() => AsyncStorage),
-			// partialize: (state) => ({ accessToken: state.accessToken }),
 		}
 	)
 );
 
 export const useDomain = create(
-	persist((set) => ({
-		currDomainId: "ccccccc",
-		setCurrDomainId: (id) => set((state) => (state.currDomainId === id ? state : { currDomainId: id })),
-	}),
+	persist(
+		(set) => ({
+			currDomainId: "cccccccccccccccccccccccc",
+			setCurrDomainId: (id) =>
+				set((state) => {
+					const nextId = id.toString();
+					return state.currDomainId === nextId
+						? state
+						: { currDomainId: nextId };
+				}),
+		}),
 		{
 			name: "currDomainId",
-			storage: createJSONStorage(() => AsyncStorage)
+			storage: createJSONStorage(() => AsyncStorage),
 		}
 	)
 );
@@ -89,8 +95,10 @@ export const useSearchedNote = create((set) => ({
 }));
 
 export const useDomainImg = create((set) => ({
-	imageUri: {},
-	setImageUri: (state) => set({ imageUri: state })
+	domainImgUri: {},
+	setDomainImgUri: (state) => set({ domainImgUri: state }),
+	sectorImgUri: {},
+	setSectorImgUri: (state) => set({ sectorImgUri: state })
 }));
 
 export const useToken = create(
@@ -191,63 +199,20 @@ export const useDelegateContact = create((set) => ({
 	// setCacheContact: (state) => set({cacheContact: state})
 }));
 
-// export const usePending = create(
-// 	persist((set, get) => ({
-// 		pending: [],
-// 		setPending: (i) => set((state) => ({
-// 			pending: [...state.pending, i]
-// 		})),
-// 		markSent: (id) => set((state) => ({
-// 			pending: state.pending.filter(i => i.id !== id)
-// 		})),
-
-// 		pendingVotes: [],
-// 		setPendingVotes: (i) => set((state) => ({
-// 			pendingVotes: Array.isArray(i) ? i : [...state.pendingVotes, i]
-// 		}))
-// 	}),
-// 		{
-// 			name: "pending",
-// 			storage: createJSONStorage(() => AsyncStorage)
-// 		}
-// 	)
-// );
-
-export const usePostData = create((set) => ({
-	images: [],
-	setImages: (state) => set({ images: state }),
-	currentIndex: "",
-	setCurrentIndex: (state) => set({ currentIndex: state }),
-	modalVisible: false,
-	setModalVisible: (state) => set({ modalVisible: state }),
-	postId: "",
-	setPostId: (state) => set({ postId: state }),
-}));
-
-// export const useChatImages = create((set) => ({
-// 	// images: [],
-// 	// setImages: (state) => set({ images: state }),
-// 	// pressedImageId: "",
-// 	// setPressedImageId: (state) => set({ pressedImageId: state }),
-// 	// currentIndex: "",
-// 	// setCurrentIndex: (state) => set({ currentIndex: state }),
-// 	modalVisible: false,
-// 	setModalVisible: (state) => set({ modalVisible: state }),
-// 	// sectorId: "",
-// 	// setSectorId: (state) => set({ sectorId: state }),
-// }));
-
 export const useSettings = create(
 	persist((set) => ({
+		profileImgUri: null,
+		setProfileImgUri: (state) => set({ profileImgUri: state }),
+
 		chatTabActive: true,
 		toggleChatTabActive: () =>
 			set((state) => ({
 				chatTabActive: !state.chatTabActive,
 			})),
-		postTabActive: true,
-		togglePostTabActive: () =>
+		feedTabActive: true,
+		toggleFeedTabActive: () =>
 			set((state) => ({
-				postTabActive: !state.postTabActive,
+				feedTabActive: !state.feedTabActive,
 			})),
 		gameTabActive: true,
 		toggleGameTabActive: () =>
@@ -280,7 +245,6 @@ export const useCallStore = create((set, get) => ({
 	setRoomId: (value) => set({ roomId: value }),
 	setCallArgs: (value) => set({ callArgs: value }),
 
-
 	pickCall: () => {
 		const { roomId } = get()
 		InCallManager.stopRingtone();
@@ -291,8 +255,9 @@ export const useCallStore = create((set, get) => ({
 	ignoreCall: () => {
 		InCallManager.stopRingtone();
 		InCallManager.stop();
-
-		socketEmit("ignore-call");
+		const { roomId } = get()
+		console.log(roomId)
+		socketEmit("ignore-call", "room1");
 		navigationRef.goBack();
 	},
 
@@ -376,3 +341,29 @@ export const useCallStore = create((set, get) => ({
 	}
 }));
 
+export const useCloudName = create((set) => ({
+	cloudName: "rnm1i3wv",
+	setCloudName: (state) => set({ cloudName: state }),
+}));
+
+export const useSelectMessages = create((set) => ({
+	selectedMessages: new Map(),
+
+	toggleSelectedMessage: (item) =>
+		set((state) => {
+			const next = new Map(state.selectedMessages);
+			if (next.has(item._id)) {
+				next.delete(item._id);
+			} else {
+				next.set(item._id, item);
+			}
+			return {
+				selectedMessages: next,
+			};
+		}),
+
+	clearSelectedMessages: () =>
+		set({
+			selectedMessages: new Map(),
+		}),
+}));

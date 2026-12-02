@@ -1,18 +1,28 @@
-import React, { useEffect, useRef, useState } from "react"
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, StyleSheet,ScrollView, Switch, Text, TouchableOpacity, View } from "react-native"
-import { TextInput } from "react-native-paper"
-import { useIsFocused } from "@react-navigation/native"
-import { useSettings, useToken, useUser } from "../../store/useStore"
-import Feather from "react-native-vector-icons/Feather"
-import Ion from "react-native-vector-icons/Ionicons"
-import Oct from "react-native-vector-icons/Octicons";
-
-import Settings from "./profile/Settings"
+import React, { useEffect, useState } from "react"
+import { ActivityIndicator, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native"
+import Mci from "react-native-vector-icons/MaterialCommunityIcons"
+import RNFS from "react-native-fs"
+import Ant from "react-native-vector-icons/AntDesign"
+import { keepLocalCopy, pick, types } from '@react-native-documents/picker'
+import { useCloudName, useSettings, useToken, useUser } from "../../store/useStore"
+import { updateImg } from "../../apis/chat.api"
+import { socket } from "../../apis/socket"
 
 function TabToggle({ name, active, toggleTabActive, disabled }) {
     return (
         <View style={styles.tabToggles}>
-            <Text>{name}</Text>
+            <View style={styles.routeIcon}>
+                <Mci
+                    size={24}
+                    color="#aaa"
+                    name={
+                        name === "Chat" ? "chat" :
+                            name === "Feed" ? "text" :
+                                name === "Game" ? "gamepad-circle" :
+                                    null
+                    } />
+                <Text>{name}</Text>
+            </View>
             <Switch
                 value={active}
                 disabled={disabled}
@@ -26,243 +36,177 @@ function TabToggle({ name, active, toggleTabActive, disabled }) {
         </View>
     )
 }
-export default function ProfileScreen() {
-    const { user, setUser } = useUser()
-    const { setAccessToken } = useToken()
-    const [userName, setUserName] = useState(user?.user_name)
-    const [email, setEmail] = useState(user?.email + user?._id)
-    const [phoneNum, setPhoneNum] = useState(user?.phone_number)
-    const [password, setPassword] = useState("")
-    const [newPassword, setNewPassword] = useState("")
 
-    const isFocused = useIsFocused()
-    const nameInputRef = useRef(null)
-    const [editable, setEditable] = useState(false)
-    const [valChanged, setValChanged] = useState(false)
-    const [loading, setLoading] = useState(null)
-    const [secureTextEntry, setSecureTextEntry] = useState(true)
-    const [secureTextEntryA, setSecureTextEntryA] = useState(true)
-    const { chatTabActive, toggleChatTabActive, postTabActive, togglePostTabActive, gameTabActive, toggleGameTabActive, tempTabActive, toggleTempTabActive } = useSettings()
+export default function ProfileScreen() {
+    const { user } = useUser()
+    const { cloudName } = useCloudName()
+    const { setAccessToken } = useToken()
+    const { profileImgUri, setProfileImgUri, chatTabActive, toggleChatTabActive, feedTabActive, toggleFeedTabActive, gameTabActive, toggleGameTabActive, tempTabActive, toggleTempTabActive } = useSettings()
+
+    const [settingImage, setSettingImage] = useState(false)
+
+    const selectImage = async () => {
+        try {
+            const image = await pick({
+                mode: "import",
+                type: [types.images]
+            })
+            setSettingImage(true)
+            const success = await updateImg(image[0].uri, user._id, "profile_photo")
+            if (success === 200) {
+                const localCopy = await keepLocalCopy({
+                    files: [{ uri: image[0].uri, fileName: "profile_photo" }],
+                    destination: 'documentDirectory',
+                });
+                setProfileImgUri(localCopy[0].localUri)
+            }
+        } catch (err) {
+            console.log(err)
+        } finally {
+            setSettingImage(false)
+        }
+    };
+
+    const profilePhoto = async (filePath) => {
+        try {
+            const cleanPath = filePath.replace('file://', '');
+            const fileExists = await RNFS.exists(cleanPath);
+            if (fileExists) {
+                return
+            }
+            setProfileImgUri(`https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${user._id}`)
+        } catch (error) {
+            console.log(error);
+            setProfileImgUri(`https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${user._id}`)
+        }
+    };
 
     useEffect(() => {
-        if (!isFocused && !loading) {
-            setEditable(false)
-            setValChanged(false)
-            setLoading(null)
-
-            setUserName(user?.name)
-            setPhoneNum(user?.phoneNum)
+        const loadProfileImg = async () => {
+            await profilePhoto(profileImgUri)
         }
-    }, [isFocused])
-
-    // useEffect(() => {
-    //     if (user?.first_name.toUpperCase() == userName?.toUpperCase() && user?.last_name.toUpperCase() == lastName.toUpperCase() && user?.phoneNum == phoneNum) {
-    //         setValChanged(false)
-    //     } else {
-    //         setValChanged(true)
-    //     }
-    // }, [userName, lastName, phoneNum])
-
-    const editDetail = async () => {
-        setEditable(false)
-        setValChanged(false)
-        setLoading("1")
-        const val = await fetch(`${url}/api/user/.....................................`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-                // first_name: userName,
-                // last_name: lastName,
-                // email: email,
-                // phone_number: phoneNum,
-                // password: password,
-            })
-        })
-        const res = await val.json()
-        // console.log(res)
-        setLoading(null)
-        setEditable(true)
-    }
-
+        loadProfileImg()
+    }, []);
 
     return (
-        <KeyboardAvoidingView style={{ flex: 1, paddingTop: 16 }}>
-            <View style={styles.topIconsView}>
-                <Ion name="settings" size={20} color="#444" style={styles.topIcons} />
-                <Feather name="edit" size={20} color="#444" style={styles.topIcons} onPress={() => { !loading && setEditable(true) }} />
-            </View>
-            <TextInput
-                mode="outlined"
-                inputMode="text"
-                label="First name"
-                textContentType="givenName"
-                value={userName}
-                editable={editable}
-                textColor={editable ? "#222" : "#999"}
-                onChangeText={setUserName}
-                outlineStyle={{ borderWidth: 0.7 }}
-                style={styles.textInput}
-            />
-            <TextInput
-                mode="outlined"
-                inputMode="tel"
-                label="Phone number"
-                textContentType="telephoneNumber"
-                value={phoneNum}
-                editable={editable}
-                textColor={editable ? "#222" : "#999"}
-                outlineStyle={{ borderWidth: 0.7 }}
-                style={styles.textInput}
-                onChangeText={setPhoneNum}
-            />
-            <TextInput
-                mode="outlined"
-                inputMode="email"
-                label="Email"
-                textContentType="emailAddress"
-                value={email}
-                editable={false}
-                textColor={"#999"}
-                outlineStyle={{ borderWidth: 0.7 }}
-                style={styles.textInput}
-            />
+        <ScrollView>
+            <ImageBackground source={{ uri: profileImgUri }} style={styles.headerView}>
+                <Pressable onPress={selectImage} style={{ position: 'relative' }}>
+                    <Image
+                        source={{
+                            uri: profileImgUri,
+                            cache: "reload"
+                        }}
+                        style={styles.profileImg}
+                    />
+                    {settingImage && (
+                        <ActivityIndicator
+                            size="small"
+                            color="#fff"
+                            style={styles.imgIndicator}
+                        />
+                    )}
+                </Pressable>
+                <View style={{ marginTop: 6, rowGap: 8, width: "72%" }}>
+                    <Text style={styles.userName}>{user.user_name}</Text>
+                    <Text style={styles.userName}>{user.email}</Text>
+                    <Text style={styles.userName}>{user.phone_number}</Text>
+                    <Text numberOfLines={6} ellipsizeMode="tail" style={styles.bio}>{user.bio ?? "edit bio"}</Text>
+                </View>
+            </ImageBackground>
 
-            <View style={styles.titleView}>
-                <Text style={styles.title}>Change password</Text>
-            </View>
+            {/* <View style={styles.theme}>
+                <Text>Theme</Text>
+                <Text>system default</Text>
+            </View> */}
 
-            <TextInput
-                mode="outlined"
-                keyboardType="ascii-capable"
-                label="current password"
-                placeholder="********"
-                textContentType="password"
-                secureTextEntry={secureTextEntry}
-                spellCheck={false}
-                caretHidden={true}
-                autoCompleteType={false}
-                autoCorrect={false}
-                value={password}
-                onChangeText={setPassword}
-                textColor="#999"
-                outlineStyle={{ borderWidth: 0.7 }}
-                style={styles.textInput}
-                right={<TextInput.Icon icon={secureTextEntry ? "eye-off" : "eye"} size={20} onPress={() => setSecureTextEntry(e => !e)} />}
-            />
-            <TextInput
-                mode="outlined"
-                keyboardType="ascii-capable"
-                label="new password"
-                textContentType="newPassword"
-                secureTextEntry={secureTextEntryA}
-                spellCheck={false}
-                caretHidden={true}
-                autoCompleteType={false}
-                autoCorrect={false}
-                value={newPassword}
-                onChangeText={setNewPassword}
-                textColor="#222"
-                outlineStyle={{ borderWidth: 0.7 }}
-                style={styles.textInput}
-                right={<TextInput.Icon icon={secureTextEntryA ? "eye-off" : "eye"} size={20} onPress={() => setSecureTextEntryA(e => !e)} />}
-            />
-            {/* <TouchableOpacity style={[styles.save, {marginTop: 10}]} onPress={() => 
-                { if (loading== "1"){
-                    setLoading("0")
-                }
-                else{
-                    setLoading("1")
-                }}}
-            >
-            <Text style={[styles.text, {color: "#66b", marginStart: 0 }]}>Change password</Text>
-            </TouchableOpacity>  */}
-            <TouchableOpacity
-                activeOpacity={valChanged ? 0.5 : 0.8}
-                style={[styles.save, { backgroundColor: valChanged ? "" : "" }]}
-                onPress={() => { valChanged && editDetail(); valChanged && Keyboard.isVisible() && Keyboard.dismiss() }}
-            >
-                <Text style={[styles.text, { color: "#66b" }]}>Save changes</Text>
-                {
-                    loading === "1" ? <ActivityIndicator animating={true} size={16} />
-                        : loading === "0" ? <Oct name="check" size={20} color="#66b3b3" />
-                            : <Oct name="check" size={20} color="transparent" />
-                }
-            </TouchableOpacity>
-            <Feather name="more-horizontal" size={30} color="#66b" style={styles.more} onPress={() => setAccessToken("")} />
-            <ScrollView>
-                <TabToggle name={"Chat"} active={chatTabActive} toggleTabActive={toggleChatTabActive} disabled={!postTabActive && !gameTabActive} />
-                <TabToggle name={"Post"} active={postTabActive} toggleTabActive={togglePostTabActive} disabled={!chatTabActive && !gameTabActive} />
-                <TabToggle name={"Game"} active={gameTabActive} toggleTabActive={toggleGameTabActive} disabled={!chatTabActive && !postTabActive} />
-                <TabToggle name={"temp"} active={tempTabActive} toggleTabActive={toggleTempTabActive} disabled={false} />
-            </ScrollView>
-        </KeyboardAvoidingView>
+            <Text style={styles.titleText}>Tabs</Text>
+            <View style={styles.togglesView}>
+                <TabToggle name={"Chat"} active={chatTabActive} toggleTabActive={toggleChatTabActive} disabled={!feedTabActive && !gameTabActive} />
+                <TabToggle name={"Feed"} active={feedTabActive} toggleTabActive={toggleFeedTabActive} disabled={!chatTabActive && !gameTabActive} />
+                <TabToggle name={"Game"} active={gameTabActive} toggleTabActive={toggleGameTabActive} disabled={!chatTabActive && !feedTabActive} />
+                {/* <TabToggle name={"temp"} active={tempTabActive} toggleTabActive={toggleTempTabActive} disabled={false} /> */}
+            </View>
+            <View style={styles.signOut}>
+                <Ant name="logout" size={22} color="#f22" />
+                <Text style={{ color: "#f22" }} onPress={() => { setAccessToken(""); socket.disconnect() }}>Log out</Text>
+            </View>
+        </ScrollView>
     )
 }
 
 const styles = StyleSheet.create({
-    more: {
-        width: 64,
-        height: 40,
-        paddingTop: 5,
-        textAlign: "center",
-        alignSelf: "center"
+    bio: {
+        fontSize: 12
     },
-    save: {
-        width: "90%",
-        height: 50,
-        marginVertical: 36,
-        borderRadius: 10,
-        columnGap: 12,
+    headerView: {
         flexDirection: "row",
-        justifyContent: "center",
+        columnGap: 4,
+        borderBottomWidth: 0.5,
+        borderBottomColor: "#ccc",
+        padding: 4
+    },
+    imgIndicator: {
+        position: 'absolute',
+        top: '50%',
+        left: '50%',
+        transform: [{ translateX: -10 }, { translateY: -10 }],
+    },
+    profileImg: {
+        width: 80,
+        height: 80,
+        borderRadius: 40,
+        backgroundColor: "#ccc"
+    },
+    routeIcon: {
+        flexDirection: "row",
         alignItems: "center",
-        alignSelf: "center",
+        columnGap: 10,
     },
-    text: {
-        fontSize: 16,
-        marginStart: 20,
-        fontWeight: "bold",
-        color: "#fff",
+    signOut: {
+        marginStart: 2,
+        marginTop: 6,
+        gap: 9,
+        marginStart: 14,
+        flexDirection: "row",
+        alignItems: "center",
     },
-    textInput: {
-        width: "90%",
-        // height: 40,
-        marginBottom: 12,
-        backgroundColor: "#fffd",
-        alignSelf: "center"
-    },
-    title: {
-        color: "#999",
-        fontWeight: "500",
-    },
-    titleView: {
-        width: "90%",
-        marginTop: 36,
-        marginStart: 4,
-        alignSelf: "center"
-    },
-    topIcons: {
-        width: 32,
-        height: 32,
-        paddingTop: 6,
-        textAlign: "center",
-        // backgroundColor: "red"
-    },
-    topIconsView: {
-        width: "90%",
-        paddingInline: 6,
-        marginBottom: 14,
+    tabToggles: {
         flexDirection: "row",
         justifyContent: "space-between",
-        alignSelf: "center"
+        alignItems: "center",
     },
-        tabToggles: {
-        // backgroundColor: "red",
+    theme: {
         flexDirection: "row",
         justifyContent: "space-between",
-        alignItems: "center"
+        padding: 8,
+        paddingVertical: 16,
+        borderBottomWidth: 0.5,
+        borderColor: "#ccc"
+    },
+    titleText: {
+        marginStart: 8,
+        padding: 0,
+        fontSize: 20,
+        marginTop: 8
+    },
+    togglesView: {
+        backgroundColor: "#ccc",
+        borderRadius: 16,
+        margin: 8,
+        marginTop: 0,
+        padding: 8,
+        paddingHorizontal: 10,
+        rowGap: 10,
+
+        backgroundColor: '#ffffff',
+        shadowColor: '#66b',
+        shadowOpacity: 0.08,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 2,
+    },
+    userName: {
+        fontWeight: "800"
     }
 })
-

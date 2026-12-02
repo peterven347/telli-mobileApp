@@ -1,18 +1,28 @@
 import React, { useCallback } from "react";
-import { Alert, Image, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
+import { Image, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import { url } from '../../../apis/socket';
 import { postDate } from "../../../utils/dateFormats";
-import { usePostData } from "../../../store/useStore";
+import { useCloudName } from "../../../store/useStore";
+import { useInfiniteComments, useInfinitePosts, useLikeComment, useLikePost } from "../../../apis/post.api";
 import FlatListandBottomSheet from "./FlatListandBottomSheet";
 import MemoizedImage from "./MemoizedImage";
-import { useInfiniteComments, useInfinitePosts } from "../../../apis/post.api";
 
 const POST_URL = url + "/post"
 
+const formatCounts = (num) => {
+    if (!num) return 0;
+    return new Intl.NumberFormat('en', {
+        notation: 'compact',
+        maximumFractionDigits: 1,
+    }).format(num);
+};
+
 export default function Comments({ navigation, route }) {
-    const { setPostId } = usePostData()
+    const { cloudName } = useCloudName()
+    // console.log(route.params)
+    const { mutate } = route.params.parent_post_id ? useLikeComment({ commentId: route.params._id }) : useLikePost()
+
     const commentsQuery = useInfiniteComments({
         postId: route.params._id,
         enabled: true,
@@ -31,20 +41,6 @@ export default function Comments({ navigation, route }) {
     const { data } = pageQuery
     const post = data?.pages?.flatMap(page => (route.params.parent_post_id ? page.comments : page.posts) || [])?.find(p => p._id === route.params._id) || {};
 
-    const formatCounts = (num) => {
-        if (!num) return 0;
-        return new Intl.NumberFormat('en', {
-            notation: 'compact',
-            maximumFractionDigits: 1,
-        }).format(num);
-    };
-
-    useFocusEffect(
-        useCallback(() => {
-            setPostId(route.params._id);
-        }, [])
-    );
-
     return (
         <View style={[styles.post, {}]}>
             <View style={{ backgroundColor: "#fff", paddingHorizontal: 2, borderBottomColor: "#ccc", borderBottomWidth: 3 }}>
@@ -54,7 +50,7 @@ export default function Comments({ navigation, route }) {
                 </View>
                 <View style={styles.reelHeader}>
                     <TouchableOpacity activeOpacity={0.7} onPress={() => { navigation.navigate("profile", { userId: post.creator_id, userName: post.creator_name }) }} >
-                        <Image source={{ uri: `${POST_URL}/sector_img/${post.creator_id}.jpg` }} style={styles.profileImg} />
+                        <Image source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${post.creator_id}` }} style={styles.profileImg} />
                     </TouchableOpacity>
                     <View style={styles.userNameView}>
                         <Text style={styles.userName}>{post.creator_name}</Text>
@@ -67,48 +63,47 @@ export default function Comments({ navigation, route }) {
                     </View>
                 </View>
                 {post.text && <View>
-                    <Text selectable style={styles.note}>{post.text}{post._id}</Text>
+                    <Text selectable style={styles.note}>{post.text}</Text>
                 </View>}
                 <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 3, marginHorizontal: 3, gap: 1 }}>
-                    {post.pictureFile?.map((i, index) => (
+                    {post.images?.map((i, index) => (
                         <MemoizedImage key={i}
-                            index={index}
-                            images={post.pictureFile}
-                            uri={i}
+                            mediaIndex={index}
+                            media={post.images.map(i => ({ uri: `https://res.cloudinary.com/${cloudName}/image/upload/posts/${post._id}-${i}` }))}
+                            uri={`${post._id}-${i}`}
+                            navigation={navigation}
                         />
                     ))}
                 </View>
+
                 <View style={styles.footer}>
-                    <View style={styles.footerIcon}>
-                        <TouchableOpacity>
-                            <Mci name="heart-outline" size={20} color="#ccc" />
-                        </TouchableOpacity>
-                        <Text style={{ fontSize: 12 }}>{formatCounts(post.noOfLikes)}</Text>
+                    <View style={{ flexDirection: "row", columnGap: "25%" }}>
+                        <Pressable style={styles.footerIcon} onPress={() => { mutate(post._id) }}>
+                            {
+                                post.isLiked ?
+                                    <Mci name="heart" size={20} color="#f44" /> :
+                                    <Mci name="heart-outline" size={20} color="#ccc" />
+                            }
+                            <Text style={{ fontSize: 12 }}>{formatCounts(post.likesCount)}</Text>
+                        </Pressable>
+                        <View style={styles.footerIcon}>
+                            <TouchableOpacity onPress={() => { navigation.navigate("textBoard", { postId: post._id, isForAComment: !!route.params.parent_post_id }) }}>
+                                <Mci name="chat-outline" size={20} color="#ccc" />
+                            </TouchableOpacity>
+                            <Text style={{ fontSize: 12 }}>{formatCounts(post.commentsCount)}</Text>
+                        </View>
                     </View>
-                    <View style={styles.footerIcon}>
-                        <TouchableOpacity onPress={() => { navigation.navigate("textBoard", { postId: post._id, isForAComment: !!route.params.parent_post_id }) }}>
-                            <Mci name="chat-outline" size={20} color="#ccc" />
-                        </TouchableOpacity>
-                        <Text style={{ fontSize: 12 }}>{formatCounts(post.noOfComments)}</Text>
-                    </View>
-                    <View style={styles.footerIcon}>
-                        <TouchableOpacity>
+                <View style={[styles.footerIcon, { minWidth: "auto" }]}>
+                        <TouchableOpacity onPress={() => { Share.share({ message: "fgh" }) }}>
                             <Mci name="share-outline" size={20} color="#ccc" />
                         </TouchableOpacity>
-                        <Text style={{ fontSize: 12 }}>1M</Text>
-                    </View>
-                    <View style={styles.footerIcon}>
-                        <TouchableOpacity>
-                            <Mci name="book-outline" size={20} color="#ccc" />
-                        </TouchableOpacity>
-                        <Text style={{ fontSize: 12 }}>2.8k</Text>
                     </View>
                 </View>
             </View>
 
 
             <View style={{ paddingHorizontal: 8, backgroundColor: "#ccc", flex: 1 }}>
-                <FlatListandBottomSheet navigation={navigation} route={route} query={commentsQuery} />
+                <FlatListandBottomSheet navigation={navigation} route={route} query={commentsQuery} parent_post_id={route.params._id} />
             </View>
             <Text
                 style={styles.commentButton}
@@ -134,7 +129,8 @@ const styles = StyleSheet.create({
     },
     footer: {
         width: '100%',
-        paddingVertical: 12,
+        paddingTop: 12,
+        paddingBottom: 4,
         paddingHorizontal: 4,
         flexDirection: "row",
         alignSelf: "center",
@@ -142,6 +138,10 @@ const styles = StyleSheet.create({
     },
     footerIcon: {
         alignItems: "center",
+        flexDirection: "row",
+        columnGap: 6,
+        minWidth: "12%"
+
     },
     note: {
         fontSize: 13,

@@ -3,6 +3,6 @@
   "compilerOptions": {
     "types": ["jest"]
   },
-  "include": ["**/*.ts", "**/*.tsx"],
+  "include": ["**/*.ts", "**/*.tsx", "Ap.js", "src/screens/main/Temp.js"],
   "exclude": ["**/node_modules", "**/Pods"]
 }

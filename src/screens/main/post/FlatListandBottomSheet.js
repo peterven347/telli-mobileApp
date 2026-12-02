@@ -1,17 +1,20 @@
-import React, { useCallback, useEffect, useRef } from "react";
-import { ActivityIndicator, BackHandler, FlatList, StyleSheet, Text } from "react-native"
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, BackHandler, FlatList, StyleSheet, Text } from "react-native"
 import BottomSheet, { BottomSheetBackdrop, BottomSheetView } from '@gorhom/bottom-sheet';
-// import { useInfiniteComments, useInfinitePosts, useInfiniteUserPosts } from "../../../apis/post.api";
+import Skeleton from 'react-native-reanimated-skeleton';
 import RenderItem from "./RenderItem"
-
 import { Easing } from 'react-native-reanimated';
-import { usePostData } from "../../../store/useStore";
+import { useDeletePost } from "../../../apis/post.api";
+import { useUser } from "../../../store/useStore";
 
-const FlatListandBottomSheet = ({ navigation, route, query }) => {
-    const { setImages, setCurrentIndex, setModalVisible } = usePostData()
+const FlatListandBottomSheet = ({ navigation, route, query, parent_post_id }) => {
     const flatListRef = useRef(null);
     const indexRef = useRef(null);
     const bottomSheetRef = useRef(null);
+
+    const [pressedPost, setPressedPost] = useState({})
+    const { mutate: deletePostMutation } = useDeletePost(pressedPost.post_id)
+    const userId = useUser.getState().user._id
 
     const debounce = (func, delay) => {
         let timeoutId = null;
@@ -45,10 +48,22 @@ const FlatListandBottomSheet = ({ navigation, route, query }) => {
         })
     };
 
-    const handlePress = (_, index) => {
+    const handlePress = (i, index) => {
+        setPressedPost({ post_id: i._id, creator_id: i.creator_id })
         flatListRef.current.scrollToIndex({ index, animated: true });
         showBottomSheet()
     };
+
+    const deletePost = () => {
+        deletePostMutation(pressedPost.post_id, {
+            onSuccess: () => {
+                bottomSheetRef.current.close()
+            }
+        })
+    }
+
+    const fn = () => {
+    }
 
     const renderBackdrop = useCallback(
         (props) => (
@@ -76,20 +91,34 @@ const FlatListandBottomSheet = ({ navigation, route, query }) => {
         return () => backHandler.remove();
     }, []);
 
+    const renderSkeletonRow = () => (
+        <Skeleton
+            isLoading
+            containerStyle={{ alignItems: 'flex-start', }}
+            layout={[
+                { key: 'avatar', width: 50, height: 50, borderRadius: 25, marginRight: 12 },
+                {
+                    key: 'text',
+                    children: [
+                        { key: 'title', width: 140, height: 16, marginBottom: 6 },
+                        { key: 'subtitle', width: 100, height: 12 },
+                    ],
+                },
+            ]}
+        />
+    );
     return (
         <>
             <FlatList
                 ref={flatListRef}
-                data={data?.pages.flatMap(page => (route.name === "frontPage" ? page.posts : page.comments) || []) || []}
+                data={data?.pages.flatMap(page => (page.posts ?? page.comments) || []) || []}
                 keyExtractor={(item) => item._id}
                 renderItem={({ item, index }) =>
                     <RenderItem
                         item={item}
                         index={index}
+                        parent_post_id={parent_post_id}
                         navigation={navigation}
-                        setModalVisible={setModalVisible}
-                        setImages={setImages}
-                        setCurrentIndex={setCurrentIndex}
                         handlePress={handlePress}
                     />}
                 showsVerticalScrollIndicator={false}
@@ -98,28 +127,38 @@ const FlatListandBottomSheet = ({ navigation, route, query }) => {
                 ListFooterComponent={() =>
                     isFetchingNextPage ? <ActivityIndicator size="small" /> : null
                 }
+                // ListEmptyComponent={renderSkeletonRow}
                 contentContainerStyle={{ paddingBottom: 70, marginBottom: 50 }}
             />
             <BottomSheet
                 ref={bottomSheetRef}
                 index={-1}
                 enableContentPanningGesture={false}
-                snapPoints={['55%']}
+                snapPoints={['50%']}
                 handleIndicatorStyle={{ backgroundColor: "#66b" }}
                 enableOverDrag={false}
                 backdropComponent={renderBackdrop}
                 opacity={0.2}
                 onChange={handleSheetChanges}
-                backgroundStyle={{ borderTopLeftRadius: 20, borderTopRightRadius: 20, }}
+                backgroundStyle={{ borderTopLeftRadius: 30, borderTopRightRadius: 30, }}
             >
                 <BottomSheetView style={styles.bottomSheetView}>
-                    <Text></Text>
+                    {pressedPost.creator_id === userId && <Text onPress={deletePost}>Delete Post</Text>}
+                    {pressedPost.creator_id !== userId && <Text onPress={fn}>Follow</Text>}
+                    {pressedPost.creator_id !== userId && <Text onPress={fn}>Block</Text>}
+                    {pressedPost.creator_id !== userId && <Text onPress={fn}>Report</Text>}
+                    {pressedPost.creator_id !== userId && <Text onPress={fn}>Turn on notification</Text>}
                 </BottomSheetView>
             </BottomSheet></>
     )
 }
 
 const styles = StyleSheet.create({
+    bottomSheetView: {
+        padding: 8,
+        paddingTop: 16,
+        // backgroundColor: 'red'
+    },
     sendButton: {
         marginLeft: 8,
         borderRadius: 24,

@@ -2,7 +2,7 @@ import React, { useState, useMemo } from "react"
 import { FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import Fa5 from "react-native-vector-icons/FontAwesome5"
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
-import { useDelegateContact, useToken } from "../../../../store/useStore"
+import { useCloudName, useDelegateContact, useToken } from "../../../../store/useStore"
 import countries from "../../../../utils/dial_codes_and_flags.json"
 import Overlay from "../../../../components/Overlay"
 import { refreshAccessToken, url } from "../../../../apis/socket"
@@ -10,17 +10,19 @@ import showSnackBar from "../../../../utils/snackBar"
 
 import { Divider } from "react-native-paper"
 import { useObject } from "@realm/react"
+import { BSON } from "realm"
 
 export default function EditsectorModal({ navigation, route }) {
     const { sectorId } = route.params
     const { accessToken } = useToken()
+    const { cloudName } = useCloudName()
     const { contactList } = useDelegateContact()
     const [delegate, setDelegate] = useState("")
     const [remDialogVisible, setRemDialogVisible] = useState(false)
     const [exitDialogVisible, setExitDialogVisible] = useState(false)
     const [loading, setLoading] = useState(false)
 
-    const sector = useObject("Sector", sectorId)
+    const sector = useObject("Sector", new BSON.ObjectId(sectorId))
 
     const cleanPhoneNumber = (input) => {
         const number = input.trim();
@@ -137,13 +139,12 @@ export default function EditsectorModal({ navigation, route }) {
 
 
                 <View style={styles.sectorImgArea}>
-                    <Fa5 name="long-arrow-alt-left" color="#000" />
-                    <Image source={{ uri: `${url}/chat/sector_img/${sectorId}`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.sectorImg} />
-                    <Fa5 name="long-arrow-alt-left" color="#000" />
+                    <Fa5 name="long-arrow-alt-left" color="#000" size={20} onPress={() => { navigation.goBack() }} style={{alignSelf: "flex"}}/>
+                    <Image source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${sectorId}` }} style={styles.sectorImg} />
+                    <Text style={{ fontWeight: "bold", fontSize: 16, color: "#444" }}>{sector.title}</Text>
+                    <Text style={{ fontSize: 12, color: "#444" }}>{(sector.members).length} member{(sector.members).length > 1 ? "s" : ""}</Text>
                 </View>
 
-                <Text style={{ fontWeight: "bold", fontSize: 16, color: "#444", alignSelf: "center" }}>{sector.title}</Text>
-                <Text style={{ fontSize: 12, color: "#444", alignSelf: "center" }}>{(sector.members).length} member{(sector.members).length > 1 ? "s" : ""}</Text>
 
                 <Pressable style={{ flexDirection: "row", height: 20, gap: 6, marginVertical: 10 }} onPress={() => { navigation.navigate("addContacts", { comp: false, sectorName: sector.title }) }}>
                     <Fa5 name="plus" color="#339" marginTop={3} />
@@ -153,8 +154,8 @@ export default function EditsectorModal({ navigation, route }) {
                     data={sector.members}
                     keyExtractor={(item) => item._id}
                     renderItem={({ item }) => (
-                        <TouchableOpacity activeOpacity={0.7} style={styles.delegate} onLongPress={() => { setDelegate(data); setRemDialogVisible(true) }}>
-                            <Image source={{ uri: `${url}/chat/sector_img/${item._id}`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.member} />
+                        <TouchableOpacity activeOpacity={0.7} style={styles.delegate} onLongPress={() => { setDelegate(item); setRemDialogVisible(true) }}>
+                            <Image source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${item._id}` }} style={styles.member} />
                             <Text style={{ fontSize: 16, fontWeight: "bold" }}>{item.user_name}</Text>
                         </TouchableOpacity>
                     )}
@@ -214,15 +215,16 @@ const styles = StyleSheet.create({
         backgroundColor: "#ccc"
     },
     sectorImg: {
-        width: 140,
-        height: 140,
-        borderRadius: 70
+        width: 120,
+        height: 120,
+        borderRadius: 60,
+        backgroundColor: "#ccc"
     },
     sectorImgArea: {
-        flexDirection: "row",
         marginTop: 50,
         width: "100%",
         paddingHorizontal: 10,
-        justifyContent: "space-between"
+        alignItems: "center",
+        justifyContent: "center",
     }
 })

@@ -1,23 +1,24 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { Badge } from "react-native-paper"
+import { scheduleOnRN } from "react-native-worklets";
 import { Dimensions, FlatList, I18nManager, Image, RefreshControl, Text, ScrollView, StyleSheet, View, Pressable, TouchableOpacity, SectionList } from "react-native"
-import { Avatar, Portal, Searchbar, Tooltip } from "react-native-paper";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { useObject, useQuery, useRealm } from '@realm/react';
+import { Avatar, Searchbar, Tooltip } from "react-native-paper";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import { useQuery, useRealm } from '@realm/react';
 import { KeyboardController } from 'react-native-keyboard-controller';
-import { useChatBoxSectorId, useDomain, useSearchedNote, useToken } from "../../../../store/useStore";
-import { socket, url } from "../../../../apis/socket";
+import { useChatBoxSectorId, useCloudName, useDomain, useSearchedNote, useToken, useUser } from "../../../../store/useStore";
+import { url } from "../../../../apis/socket";
 import { sectionDate } from "../../../../utils/dateFormats";
 import Mci from "react-native-vector-icons/MaterialCommunityIcons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import showSnackBar from "../../../../utils/snackBar";
 import Oct from "react-native-vector-icons/Octicons"
+import showSnackBar from "../../../../utils/snackBar";
 
 const { width, height } = Dimensions.get("screen");
 const initialWidth = 75
 const snapPoints = [initialWidth, width - 60];
 
-function RenderSectors({ item, index, clicked }) {
+function RenderSectors({ item, index, clicked, cloudName }) {
     const handlePress = () => {
         useDomain.getState().setCurrDomainId(item.domain_id)
         useChatBoxSectorId.getState().setChatBoxSectorId(item._id)
@@ -30,8 +31,8 @@ function RenderSectors({ item, index, clicked }) {
         >
             <View style={{ flexDirection: "row", alignItems: "center", columnGap: 4, paddingBottom: 14 }}>
                 <Image
-                    style={[styles.avatarImg, {borderRadius: 23}]}
-                    source={{ uri: `${url}/chat/sector_img/${item._id}`, headers: { Authorization: "Bearer " + "accessToken" } }}
+                    style={[styles.avatarImg, { borderRadius: 23 }]}
+                    source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${item._id}` }}
                 />
                 <Text>{item.title}</Text>
             </View>
@@ -39,8 +40,7 @@ function RenderSectors({ item, index, clicked }) {
     )
 }
 
-const RenderData = memo(function RenderData({ item, index, clicked }) {
-    // const sector = useObject('Sector', item.sector_id);
+const RenderData = memo(function RenderData({ item, index, userId, clicked }) {
     const sector = useRealm().objectForPrimaryKey('Sector', item.sector_id);
     const handlePress = () => {
         useDomain.getState().setCurrDomainId(item.domain_id)
@@ -51,12 +51,12 @@ const RenderData = memo(function RenderData({ item, index, clicked }) {
 
     return (
         <Pressable
-            style={{ backgroundColor: "#66b2", marginBottom: 5, paddingStart: 4, borderRadius: 4, maxWidth: "75%" }}
+            style={{ backgroundColor: "#66b2", marginBottom: 5, paddingStart: 4, paddingEnd: 10, borderRadius: 4, width: width - 75 }} //remove width on layout issues
             onPress={handlePress}
         >
-            <Text numberOfLines={1} style={{ color: "#fff", fontWeight: "bold" }}>{sector.title}</Text>
+            <Text numberOfLines={1} style={{ color: "#fff", fontWeight: "bold" }}>{sector?.title}</Text>
             <Text style={{ fontSize: 12, color: "#fff" }}>{item.note}</Text>
-            <Text style={{ fontSize: 10 }}>{sectionDate(item._id || item.id.toString())}</Text>
+            <Text style={{ fontSize: 10, alignSelf: item.creator_id.equals(userId) ? "flex-end" : "auto" }}>{sectionDate(item._id || item.id.toString())}</Text>
         </Pressable>
     );
 });
@@ -83,7 +83,6 @@ const RenderData = memo(function RenderData({ item, index, clicked }) {
 //         }
 //     }
 // }
-
 
 const joinPublicSector = async (sector) => {
     const realm = useRealm()
@@ -129,8 +128,7 @@ const joinPublicSector = async (sector) => {
     }
 }
 
-
-function ListHeaderComponent({ domains, currDomainId, searchRes, query, clicked }) {
+function ListHeaderComponent({ domains, currDomainId, searchRes, query, clicked, cloudName }) {
     const accessToken = useToken((token) => token.accessToken)
     return (
         <ScrollView
@@ -163,10 +161,12 @@ function ListHeaderComponent({ domains, currDomainId, searchRes, query, clicked 
                         return (
                             <Animated.View key={i._id || i.id} style={[{ alignItems: "center", maxWidth: 46 }]}>
                                 {i.pinned && <Mci name="pin" color="#fffe" size={16} style={{ zIndex: 1, position: "absolute", top: -4, left: 39 }} />}
+                                {i.unread > 0 && <Badge size={16} style={{ zIndex: 1, position: "absolute", top: -4, left: 0 }} >{i.unread}</Badge>}
                                 <Tooltip title={i.name}>
                                     <Image
                                         style={styles.avatarImg}
-                                        source={{ uri: `${url}/chat/sector_img/${i._id}`, headers: { Authorization: "Bearer " + "accessToken" } }}
+                                        source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${i._id}` }}
+                                        // source={{uri: `https://via.assets.so/game.jpg?w=1280&h=${Math.floor(Math.random() * 100)}`}}
                                         onPress={() => {
                                             useDomain.getState().setCurrDomainId(i._id)
                                             useChatBoxSectorId.getState().setChatBoxSectorId("")
@@ -175,7 +175,7 @@ function ListHeaderComponent({ domains, currDomainId, searchRes, query, clicked 
                                     />
                                 </Tooltip>
                                 <Text numberOfLines={0} ellipsizeMode="tail" style={{ fontSize: 10, fontWeight: 600, textAlign: "center", color: "#fff" }}>{i.name?.replaceAll(" ", "\n")}</Text>
-                                <Oct name="dot-fill" size={7} color={i?._id === currDomainId ? "#fff" : "#449"} />
+                                <Oct name="dot-fill" size={7} color={i?._id.toHexString() === currDomainId ? "#fff" : "#449"} />
                             </Animated.View>
                         );
                     })
@@ -185,7 +185,7 @@ function ListHeaderComponent({ domains, currDomainId, searchRes, query, clicked 
                 {searchRes.map((i) => (
                     <TouchableOpacity key={Math.random()} style={{ alignItems: "center", maxWidth: 40 }} onPress={() => { joinPublicSector(i) }}>
                         <Avatar.Image
-                            source={{ uri: `${url}/chat/sector_img/${i._id}`, headers: { Authorization: "Bearer " + accessToken } }}
+                            source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${i._id}` }}
                             size={40}
                         />
                         <Text numberOfLines={3} ellipsizeMode="tail" style={{ fontSize: 10, fontWeight: 600, textAlign: "center", color: "#fff" }}>{i.title?.replaceAll(" ", "\n")}</Text>
@@ -210,10 +210,9 @@ function useDebouncedValue(value, delay = 10000) {
     return debouncedValue;
 }
 
-export default function ResizableComponent({ navigation, setChatBoxVisible }) {
+export default function DomainsList({ navigation, setChatBoxVisible }) {
     const [searchQuery, setSearchQuery] = useState("");
     const query = searchQuery?.trim().toLowerCase()
-
     const realm = useRealm()
     const domainDB = useQuery("Domain");
     const sectorDB = useQuery("Sector");
@@ -226,12 +225,13 @@ export default function ResizableComponent({ navigation, setChatBoxVisible }) {
     }));
     const notes = useMemo(() => [...dataDB], [dataDB]);
 
+    const { cloudName } = useCloudName()
+    const user = useUser.getState().user;
     const { currDomainId, setCurrDomainId } = useDomain()
     const { chatBoxSectorId, setChatBoxSectorId } = useChatBoxSectorId()
     const { accessToken } = useToken()
     const [searchRes, setSearchRes] = useState([])
     const [numberOfLines, setNumberOfLines] = useState(1)
-    const [clearIcon, setClearIcon] = useState(true);
     const componentWidth = useSharedValue(initialWidth);
     const scale = useSharedValue(1);
     const textBar = useRef(null)
@@ -254,20 +254,21 @@ export default function ResizableComponent({ navigation, setChatBoxVisible }) {
         await KeyboardController.dismiss()
     }
 
-    const panGesture = Gesture.Pan()
-        .onUpdate((event) => {
+    const panGesture = usePanGesture({
+        onUpdate: ((event) => {
             const translationX = I18nManager.isRTL ? -event.translationX : event.translationX;
             componentWidth.value = Math.max(translationX + initialWidth, initialWidth);
             // scale.value = withSpring(componentWidth.value <= initialWidth ? 1 : componentWidth.value < width / 2 ? 1 : Math.min(1.2, scale.value + 0.04));
-            runOnJS(setNumberOfLines)(componentWidth.value <= initialWidth ? 1 : componentWidth.value <= initialWidth * 2 ? numberOfLines + 1 : null);  //check
-            runOnJS(setClearIcon)(componentWidth.value <= initialWidth * 2 ? false : true);
-        })
-        .onEnd(() => {
+            scheduleOnRN(setNumberOfLines, componentWidth.value <= initialWidth ? 1 : componentWidth.value <= initialWidth * 2 ? numberOfLines + 1 : null);  //check
+        }),
+        onDeactivate: (() => {
             const closestSnapPoint = getClosestSnapPoint(componentWidth.value);
             componentWidth.value = withSpring(closestSnapPoint, { damping: 20, stiffness: 100, overshootClamping: true });
-            runOnJS(setNumberOfLines)(componentWidth.value <= initialWidth ? 1 : null);
-            runOnJS(dismissKeyboard)();
-        })
+            scheduleOnRN(setNumberOfLines, componentWidth.value <= initialWidth ? 1 : null);
+            scheduleOnRN(dismissKeyboard);
+        }),
+
+    })
 
     const resizableStyle = useAnimatedStyle(() => {
         return {
@@ -312,6 +313,9 @@ export default function ResizableComponent({ navigation, setChatBoxVisible }) {
             componentWidth.value = initialWidth;
         }
         KeyboardController.dismiss()
+        navigation.getParent()?.setOptions({
+            tabBarStyle: { display: 'none' },
+        });
     }, [initialWidth]);
 
     const DATA = [
@@ -335,7 +339,7 @@ export default function ResizableComponent({ navigation, setChatBoxVisible }) {
                     }
                     return new Date(b.time || 0) - new Date(a.time || 0);
                 }),
-            renderItem: ({ item, index }) => <RenderSectors item={item} index={index} clicked={clicked} />
+            renderItem: ({ item, index }) => <RenderSectors item={item} index={index} clicked={clicked} cloudName={cloudName} />
         },
         {
             title: "notes",
@@ -365,7 +369,7 @@ export default function ResizableComponent({ navigation, setChatBoxVisible }) {
 
                     return new Date(b.createdAt) - new Date(a.createdAt);
                 }),
-            renderItem: ({ item, index }) => <RenderData item={item} index={index} clicked={clicked} />
+            renderItem: ({ item, index }) => <RenderData item={item} index={index} userId={user._id} clicked={clicked} />
         }
     ];
 
@@ -379,9 +383,9 @@ export default function ResizableComponent({ navigation, setChatBoxVisible }) {
                 onIconPress={() => {
                     componentWidth.value == initialWidth && (componentWidth.value = withSpring(width - 60, { damping: 110, overshootClamping: true }));
                     setNumberOfLines(4);
-                    textBar.current.focus()
+                    !searchQuery && textBar.current.focus()
                 }}
-                // clearIcon={clearIcon ? null : () => null}
+                // clearIcon={numberOfLines === 1 ? null : () => null}
                 inputStyle={styles.searchBarInputStyle}
                 style={styles.searchBarStyle}
             />
@@ -396,7 +400,7 @@ export default function ResizableComponent({ navigation, setChatBoxVisible }) {
                 contentContainerStyle={{ marginStart: 5 }}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="always"
-                ListHeaderComponent={() => <ListHeaderComponent domains={domains} currDomainId={currDomainId} searchRes={searchRes} query={query} clicked={clicked} />}
+                ListHeaderComponent={() => <ListHeaderComponent domains={domains} currDomainId={currDomainId} searchRes={searchRes} query={query} clicked={clicked} cloudName={cloudName} />}
             />
 
             <GestureDetector gesture={panGesture}>

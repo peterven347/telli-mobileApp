@@ -3,16 +3,17 @@ import { Dimensions, View, Text, Image, StyleSheet, TouchableOpacity } from 'rea
 // import { RTCView } from 'react-native-webrtc';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { url } from "../../../apis/socket"
+import Realm from 'realm';
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
 import Mi from "react-native-vector-icons/MaterialIcons"
 import Ion from "react-native-vector-icons/Ionicons"
 import Ent from "react-native-vector-icons/Entypo"
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
-import { useCallStore } from '../../../store/useStore';
+import { useCallStore, useChatBoxSectorId } from '../../../store/useStore';
 const { width, height } = Dimensions.get("window")
 
-function RingingView({ didIOffer, cancelCall, ignoreCall, pickCall }) {
+function RingingView({ didIOffer, cancelCall, ignoreCall, pickCall, name, id }) {
     return (
         <View style={styles.ringingView}>
             <View style={styles.going}>
@@ -21,12 +22,12 @@ function RingingView({ didIOffer, cancelCall, ignoreCall, pickCall }) {
             <View style={{ alignItems: "center" }}>
                 <Image
                     source={{
-                        uri: `${url}/api/user/img-file/domainImg/1756169590246-try-1001724403.jpg`,
+                        uri: `${url}/chat/sector_img/${id}`,
                         headers: { Authorization: "Bearer " + "accessToken" }
                     }}
                     style={styles.image}
                 />
-                <Text style={{ color: "#fff" }}>Peter</Text>
+                <Text style={{ color: "#fff" }}>{name}</Text>
             </View>
             <View style={styles.btns}>
                 <View style={[styles.togBtn, { backgroundColor: "#f002" }]}>
@@ -149,7 +150,10 @@ function InCallView({ streams, setStreams, hangUp, toggleAudio, toggleVideo, swi
     )
 }
 
-export default function PeerCall() {
+export default function PeerCall({route}) {
+    const name = route.params?.name
+    const id = route.params?.id
+    
     const {
         setRoomId,
         setCallArgs,
@@ -167,27 +171,27 @@ export default function PeerCall() {
         switchToVideo
     } = useCallStore()
 
-useEffect(() => {
-    const loadRoomId = async () => {
-        const callData = await AsyncStorage.getItem("pendingCallData");
-        if (!callData) return
-        const parsedCallData = JSON.parse(callData)
-        setRoomId(parsedCallData.roomId);
-        setCallArgs(parsedCallData.arg)
-        await AsyncStorage.removeItem("pendingCallData");
-    };
-    loadRoomId();
-}, [setRoomId]);
+    useEffect(() => {
+        const loadRoomId = async () => {
+            const callData = await AsyncStorage.getItem("pendingCallData");
+            if (!callData) return
+            const parsedCallData = JSON.parse(callData)
+            setRoomId(parsedCallData.roomId);
+            setCallArgs(parsedCallData.arg)
+            await AsyncStorage.removeItem("pendingCallData");
+        };
+        loadRoomId();
+    }, [setRoomId]);
 
-    // const [streams, setStreams] = useState([null, null]);
-    // useEffect(() => {
-    //     setStreams([localStream, remoteStream]);
-    // }, [localStream, remoteStream]);
+    const [streams, setStreams] = useState([null, null]);
+    useEffect(() => {
+        setStreams([localStream, remoteStream]);
+    }, [localStream, remoteStream]);
 
-    const streams = useMemo(() => [localStream, remoteStream], [localStream, remoteStream]);
+    // const streams = useMemo(() => [localStream, remoteStream], [localStream, remoteStream]);
 
     return (
-        <GestureHandlerRootView style={{ flex: 1 }}>
+        <View style={{ flex: 1 }}>
             {
                 remoteStream ?
                     <InCallView
@@ -206,9 +210,11 @@ useEffect(() => {
                         cancelCall={cancelCall}
                         ignoreCall={ignoreCall}
                         pickCall={pickCall}
+                        name={name}
+                        id={id}
                     />
             }
-        </GestureHandlerRootView>
+        </View>
     )
 }
 

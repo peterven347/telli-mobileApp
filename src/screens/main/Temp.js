@@ -1,110 +1,108 @@
-import React, { memo, useEffect, useState, useRef } from 'react';
-import { View, Text, Button, Pressable, StyleSheet, Image } from 'react-native';
-import { uploadFile } from "../../utils/uploadFile"
-import { downloadFile } from "../../utils/downloadEncFile"
-import { url } from '../../apis/socket';
-import { useChatBoxSectorId, useToken } from '../../store/useStore';
-import { schemas } from '../../db/schema';
-import Realm from 'realm';
-import RNFS from 'react-native-fs';
-import * as Keychain from 'react-native-keychain';
-import { VideoView, useEvent, useVideoPlayer } from 'react-native-video';
+import React, { useMemo, useCallback } from 'react';
+import { Text, Linking, StyleSheet } from 'react-native';
+import { parseText } from '../../utils/parseText';
 
+/**
+ * <ParsedText text="Hi @ada, call 0803 123 4567 or visit www.example.com" />
+ *
+ * Props:
+ *  text             string to render
+ *  style            style for the whole <Text>
+ *  linkStyle        style for links and emails
+ *  phoneStyle       style for phone numbers
+ *  mentionStyle     style for @mentions
+ *  onLinkPress(url)       override default link handling
+ *  onEmailPress(email)    override default mailto handling
+ *  onPhonePress(number)   override default tel handling
+ *  onMentionPress(username)  called with the name WITHOUT the "@"
+ *  ...rest          passed to the root <Text> (numberOfLines, selectable, etc.)
+ */
+export default function ParsedText({
+	text = 'Hi @ada, call 0803 123 4567 or visit www.example.com',
+	style,
+	linkStyle,
+	phoneStyle,
+	mentionStyle,
+	onLinkPress,
+	onEmailPress,
+	onPhonePress,
+	onMentionPress,
+	...rest
+}) {
+	const tokens = useMemo(() => parseText(text), [text]);
 
-const VideoItem = memo(function VideoItem() {
-  const videoViewRef = useRef(null)
+	const open = useCallback(async (url) => {
+		try {
+			await Linking.openURL(url);
+		} catch (e) {
+			console.warn('Could not open URL:', url, e);
+		}
+	}, []);
 
-  const player = useVideoPlayer(
-    { uri: "file:///data/user/0/com.telli/files/1786018906287-1001285143.mp4" },
-    (_player) => {
-      // _player.play();
-    }
-  );
+	const handlePress = useCallback(
+		(token) => {
+			switch (token.type) {
+				case 'link': {
+					if (onLinkPress) return onLinkPress(token.value);
+					const url = /^https?:\/\//i.test(token.value)
+						? token.value
+						: `https://${token.value}`;
+					return open(url);
+				}
+				case 'email':
+					if (onEmailPress) return onEmailPress(token.value);
+					return open(`mailto:${token.value}`);
+				case 'phone': {
+					const number = token.value.replace(/[^\d+]/g, '');
+					if (onPhonePress) return onPhonePress(number);
+					return open(`tel:${number}`);
+				}
+				case 'mention':
+					if (onMentionPress) return onMentionPress(token.value.slice(1));
+					return undefined;
+				default:
+					return undefined;
+			}
+		},
+		[onLinkPress, onEmailPress, onPhonePress, onMentionPress, open]
+	);
 
-  return (
-    <VideoView style={styles.slide}
-      ref={videoViewRef}
-      player={player}
-      style={{width: 100, height: 199, backgroundColor: '#ccc'}}
-      controls
-      enterPictureInPictureOnLeave={true}
-      resizeMode="contain"
-    />
-  )
-})
+	const styleFor = (type) => {
+		switch (type) {
+			case 'link':
+			case 'email':
+				return [styles.link, linkStyle];
+			case 'phone':
+				return [styles.phone, phoneStyle];
+			case 'mention':
+				return [styles.mention, mentionStyle];
+			default:
+				return undefined;
+		}
+	};
 
-export default function FileUploadComponent() {
-  const [sector, setSector] = useState(null);
-  const privateKey = useRef("");
-  const { accessToken } = useToken()
-
-  const loadKey = async () => {
-    const credentials = await Keychain.getGenericPassword({
-      service: "com.telli.keys",
-    });
-    if (credentials) {
-      privateKey.current = credentials.password;
-    }
-  };
-
-  useEffect(() => {
-    loadKey();
-
-    let realm;
-
-    const loadSector = async () => {
-      realm = await Realm.open({ schema: schemas });
-
-      const sector = realm
-        .objects("Sector")
-        .filtered(
-          "_id == $0",
-          "6a69b00f405af0b968385d5b"
-        )[0];
-
-      setSector(sector);
-    };
-
-    loadSector();
-
-    return () => {
-      if (realm && !realm.isClosed) {
-        realm.close();
-      }
-    };
-  }, []);
-
-  return (
-    <>
-      <Pressable
-        style={styles.container}
-        onPress={() => uploadFile({
-          filePath: "file:///data/user/0/com.telli/files/c0f32847-a3a5-4141-9254-417cf5fe0a2b/1001285143.mp4",
-          fileName: "testFile",
-          recipientPublicKeyPem: sector.publicKey,
-          apiBaseUrl: url,
-          authToken: accessToken
-        })}
-      >
-        <Text>{sector?.title ?? "Loading..."}</Text>
-      </Pressable>
-      <Pressable
-        style={[styles.container, { backgroundColor: "red" }]}
-        onPress={() => downloadFile({
-          uploadId: "5dcfe94e-9738-4be4-91d8-f3244496416a",
-          myPrivateKeyPem: privateKey.current,
-          authToken: accessToken,
-          destPath: `file://${RNFS.DocumentDirectoryPath}/${"name.mp4"}`
-        })}
-      >
-        <Image source={{ uri: `${RNFS.DocumentDirectoryPath}/${"name.mp4"}` }} style={{ width: 100, height: 100, borderRadius: 4, backgroundColor: '#ccc' }} />
-        <VideoItem/>
-        {/* <Text>{privateKey.current}</Text> */}
-      </Pressable>
-    </>
-  );
+	return (
+		<Text style={style} {...rest}>
+			{tokens.map((token) =>
+				token.type === 'text' ? (
+					token.value
+				) : (
+					<Text
+						selectable
+						key={`${token.start}-${token.type}`}
+						style={styleFor(token.type)}
+						onPress={() => handlePress(token)}
+					>
+						{token.value}
+					</Text>
+				)
+			)}
+		</Text>
+	);
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 20, alignItems: 'center', flex: 1, backgroundColor: "blue" },
+	link: { color: '#1a73e8', },
+	phone: { color: '#1a73e8', },
+	mention: { color: '#7b3fe4', fontWeight: '600' },
 });

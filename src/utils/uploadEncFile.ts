@@ -8,12 +8,12 @@ import {
 	sha256,
 } from "./crypto";
 
-export const CHUNK_SIZE = 4 * 1024 * 1024; // 4MB plaintext per chunk
+export const CHUNK_SIZE = 4 * 1024 * 1024;
 const MAX_CONCURRENT_UPLOADS = 3;
 const MAX_RETRIES_PER_CHUNK = 4;
 
 export interface UploadFileOptions {
-	filePath: string; // local path, e.g. from a file/document picker
+	filePath: string;
 	fileName: string;
 	recipientPublicKeyPem: string;
 	apiBaseUrl: string;
@@ -22,7 +22,7 @@ export interface UploadFileOptions {
 }
 
 /** Uploads a file end to end and returns the server-assigned uploadId. */
-export async function uploadFile(opts: UploadFileOptions): Promise<string> {
+export async function uploadEncFile(opts: UploadFileOptions): Promise<string> {
 	const { filePath, fileName, recipientPublicKeyPem, apiBaseUrl, authToken, onProgress } = opts;
 	const stat = await RNFS.stat(filePath);
 	const fileSize = Number(stat.size);

@@ -1,22 +1,21 @@
 import * as Keychain from "react-native-keychain";
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMemo, useState } from "react"
 import { getApp } from '@react-native-firebase/app';
 import { getMessaging, getToken } from '@react-native-firebase/messaging';
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { TextInput } from "react-native-paper"
-import { connectSocket, initSocket, url } from "../../apis/socket";
-import { useUser, useToken, useDomain } from "../../store/useStore";
+import { BSON } from "realm";
+import { initSocket, url } from "../../apis/socket";
+import { useUser, useToken } from "../../store/useStore";
 
 export default function Login({ navigation }) {
     const messaging = useMemo(
         () => getMessaging(getApp()), []
     );
     const { setUser } = useUser()
-    const { setDomains } = useDomain()
     const { setAccessToken } = useToken()
     const [message, setMessage] = useState(" ")
-    const [email, setEmail] = useState("petervenwest1@gmail.com")
+    const [email, setEmail] = useState("peterolanrewaju22@gmail.com")
     const [password, setPassword] = useState("123456")
     const [passwordVisible, setPasswordVisible] = useState(false)
     const [btnActive, setBtnActive] = useState(true)
@@ -26,6 +25,7 @@ export default function Login({ navigation }) {
         // setBtnActive(false)
         try {
             const fcmToken = await getToken(messaging)
+            console.log(fcmToken)
             if (!fcmToken) {
                 Alert.alert("connect to internet")
                 return
@@ -41,7 +41,8 @@ export default function Login({ navigation }) {
                     fcmToken: fcmToken
                 })
             })
-            const res = await val.json()
+            const res = await val.json() //check
+            console.log(res)
             if (res.success === false) {
                 setMessage(res.message)
                 setBtnActive(true)
@@ -54,7 +55,7 @@ export default function Login({ navigation }) {
                     }
                 }
                 connectSocket()
-                setUser(res.user)
+                // setUser({ ...res.user, _id: new BSON.ObjectId(res.user._id) })
                 await Keychain.setGenericPassword("refreshToken", res.refreshToken, { service: "refreshToken" });
             }
         } catch (err) {

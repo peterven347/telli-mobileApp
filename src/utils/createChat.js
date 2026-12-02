@@ -75,9 +75,31 @@ export const createChat = async (phoneNumber, data) => {
     const realm = await Realm.open({ schema: schemas })
     try {
         realm.write(() => {
-            realm.create("Sector", { _id: data.sector_id, domain_id: data.domain_id, title: title, status: "private", publicKey: publicKey || null })
-            realm.create("Data", { ...data, id: new BSON.ObjectId(data.id) })
-            realm.create("Data", { id: new BSON.ObjectId(), type: "date-info", domain_id: data.domain_id, sector_id: data.sector_id, creator_id: "user", createdAt: midnightTimestamp() })
+            realm.create("Sector",
+                {
+                    _id: new BSON.ObjectId(data.sector_id),
+                    domain_id: new BSON.ObjectId(data.domain_id),
+                    title: title,
+                    status: "private",
+                    publicKey: publicKey || null,
+                    lastMessageId: new BSON.ObjectId(data.id)
+                })
+            realm.create("Data",
+                {
+                    ...data,
+                    id: new BSON.ObjectId(data.id),
+                    domain_id: new BSON.ObjectId(data.domain_id),
+                    sector_id: new BSON.ObjectId(data.sector_id),
+                    creator_id: new BSON.ObjectId(data.creator_id)
+                })
+            realm.create("Data",
+                {
+                    id: new BSON.ObjectId(),
+                    type: "date-info",
+                    domain_id: new BSON.ObjectId(data.domain_id),
+                    sector_id: new BSON.ObjectId(data.sector_id),
+                    creator_id: "user", createdAt: midnightTimestamp()
+                })
         })
     } catch (err) {
         const match = err.message.match(/existing primary key value '([^']+)'/);

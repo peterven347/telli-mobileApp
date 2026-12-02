@@ -1,4 +1,5 @@
 import { useSnackBar } from "../store/useStore"
+
 const showSnackBar = (text) => {
     const {setSnackBar} = useSnackBar.getState()
     setSnackBar({ visible: true, text: text })

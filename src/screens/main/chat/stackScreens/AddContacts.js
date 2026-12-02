@@ -1,14 +1,16 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Dimensions, FlatList, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, TouchableOpacity, ScrollView, View, } from 'react-native';
 import { Avatar, Searchbar } from 'react-native-paper';
-import { useChatBoxSectorId, useDelegateContact, useDomain, useToken } from '../../../../store/useStore';
-import { refreshAccessToken } from '../../../../apis/chat.api';
-import { url } from '../../../../apis/socket';
-import countries from '../../../../utils//dial_codes_and_flags.json';
-import getContacts from '../../../../utils/getContacts';
+import { BSON } from 'realm';
+import { useQuery, useRealm } from '@realm/react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
-import { useQuery, useRealm } from '@realm/react';
+import { useChatBoxSectorId, useCloudName, useDelegateContact, useDomain, useToken } from '../../../../store/useStore';
+import { refreshAccessToken } from '../../../../apis/chat.api';
+import { url } from '../../../../apis/socket';
+import { contactPermission } from '../../../../utils/permissions';
+import countries from '../../../../utils//dial_codes_and_flags.json';
+import getContacts from '../../../../utils/getContacts';
 
 const { height } = Dimensions.get("window")
 
@@ -38,6 +40,7 @@ const cleanPhoneNumber = (input) => {
 
 const RenderItem = memo((
     {
+        cloudName,
         navigation,
         item,
         cacheContact,
@@ -59,14 +62,14 @@ const RenderItem = memo((
         const contact = cacheContact.find(i => cleanPhoneNumber(i.number) == number)
 
         setChatBoxSectorId(contact._id)
-        if (sectorsInContacts.includes(contact._id)) {
+        if (sectorsInContacts.some(id => id.equals(new BSON.ObjectId(contact._id)))) {
             navigation.reset({
                 index: 0,
                 routes: [{ name: 'main', params: { openChatBox: true } }],
             });
         } else {
             realm.write(() => {
-                realm.create("Sector", { _id: contact?._id, domain_id: "ccccccc", title: title, status: "private", publicKey: contact?.publicKey })
+                realm.create("Sector", { _id: new BSON.ObjectId(contact?._id), domain_id: new BSON.ObjectId("cccccccccccccccccccccccc"), title: title, status: "private", publicKey: contact?.publicKey })
             })
             navigation.reset({
                 index: 0,
@@ -80,8 +83,7 @@ const RenderItem = memo((
             {item.phoneNumbers.map(i =>
                 <TouchableOpacity activeOpacity={0.5} onPress={() => { isChat ? createChat(i) : selectContact(item, selected, setSelected, scrollRef) }} key={item.recordID} style={styles.contact}>
                     {
-                        <Avatar.Image size={42} source={{ uri: `${url}/chat/sector_img/${cacheContact.find(j => j.number == i)._id}`, headers: { Authorization: "Bearer " + "accessToken" } }}
-                        />
+                        <Avatar.Image size={52} source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${cacheContact.find(j => j.number == i)._id}` }} />
                         // : <Avatar.Text size={42} color={isSelected ? "#4CAF50" : ""} label={item.displayName.slice(0, 1).toUpperCase()} />
                     }
                     <View>
@@ -94,7 +96,7 @@ const RenderItem = memo((
     )
 })
 
-const ListHeaderComponentx = memo(({ selected, setSelected, cacheContact, scrollRef }) => {
+const ListHeaderComponentx = memo(({ selected, setSelected, cacheContact, scrollRef, cloudName }) => {
     return (
         <View style={{ width: "100%", backgroundColor: "#fff", flexDirection: "row", justifyContent: "flex-start", alignItems: "flex-start" }}>
             <ScrollView
@@ -110,7 +112,7 @@ const ListHeaderComponentx = memo(({ selected, setSelected, cacheContact, scroll
                         {item.phoneNumbers.map(i =>
                             <View key={item.recordID} style={{ justifyContent: "center", alignItems: "center", marginHorizontal: 16 }}>
                                 {/* <Avatar.Text size={52} label={item.displayName.slice(0, 1).toUpperCase()} /> */}
-                                <Avatar.Image size={52} source={{ uri: `${url}/chat/sector_img/${cacheContact.find(j => j.number == i)._id}`, headers: { Authorization: "Bearer " + "accessToken" } }}/>
+                                <Avatar.Image size={52} source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${cacheContact.find(j => j.number == i)?._id}` }} />
                                 <View>
                                     <Text> {item.displayName.length > 15
                                         ? item.displayName.substring(0, 9) + '...'
@@ -138,7 +140,8 @@ const detectChanges = (oldList, newList) => {
 }
 
 export default function AddContacts({ navigation, route }) {
-    const isChat = route.params?._id === "ccccccc"
+    const { cloudName } = useCloudName()
+    const isChat = route.params?._id === "cccccccccccccccccccccccc"
     const scrollRef = useRef(null)
     const appState = useRef(AppState.currentState);
     const { accessToken } = useToken()
@@ -147,15 +150,15 @@ export default function AddContacts({ navigation, route }) {
     const { contactHash, contactList, selected, setSelected } = useDelegateContact()
     const [searchQuery, setSearchQuery] = useState("")
     const [cacheContact, setCacheContact] = useState([])
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
     const [completed, setCompleted] = useState(false)
     const matchCheck = searchQuery.toUpperCase();
 
-    const sectorsInContacts = useQuery("Sector").filtered("domain_id == $0", "ccccccc").map(i => i._id)
+    const sectorsInContacts = useQuery("Sector").filtered("domain_id == $0", new BSON.ObjectId("cccccccccccccccccccccccc")).map(i => i._id)
     const verifyNumbers = async () => {
         const prevRaw = await AsyncStorage.getItem("valid-contact") || `[]`;
-        setLoading(true)
         try {
+            setLoading(true)
             const oldList = JSON.parse(prevRaw).map(i => i.number)
             const newList = [...new Set(contactList.map(i => i.phoneNumbers).flat())]
             const httpCall = await fetch(`${url}/user/verify-numbers`, {
@@ -199,8 +202,7 @@ export default function AddContacts({ navigation, route }) {
             const savedContactHash = await AsyncStorage.getItem("contacts-hash")
             const prevRaw = await AsyncStorage.getItem("valid-contact");
             setCacheContact(JSON.parse(prevRaw) || [])
-            if (true) {
-            // if (contactHash !== "" && contactHash !== savedContactHash) {
+            if (contactHash !== "" && contactHash !== savedContactHash) {
                 verifyNumbers()
             } else {
                 setCompleted(true)
@@ -251,11 +253,8 @@ export default function AddContacts({ navigation, route }) {
         reqPermission()
         const subscription = AppState.addEventListener('change', async nextAppState => {
             if (appState.current.match(/inactive|background/) && nextAppState === 'active') {
-                const granted = await PermissionsAndroid.check(
-                    PermissionsAndroid.PERMISSIONS.READ_CONTACTS
-                );
+                const granted = await contactPermission()
                 if (granted) {
-                    await getContacts();
                     LoadContacts()
                 }
             }
@@ -273,12 +272,11 @@ export default function AddContacts({ navigation, route }) {
                 {
                     loading ? <ActivityIndicator size={46} /> :
                         !completed && cacheContact?.length === 0 ?
-                            <Text style={{ textAlign: "center" }}>An error occured, <Text style={{ backgroundColor: "#66b", padding: 6 }} onPress={verifyNumbers}>try again later.</Text></Text>
+                            <Text style={{ textAlign: "center" }}>An error occured, <Text style={{ backgroundColor: "#66b", padding: 6 }} onPress={verifyNumbers}>try again.</Text></Text>
                             :
                             completed && cacheContact?.length === 0 ? <Text style={{ textAlign: "center" }}>No Contacts found</Text>
                                 :
-                                cacheContact?.length >= 1 ? <Text style={{ textAlign: "center" }}>Not Found</Text> :
-                                    null
+                                null
                 }
             </View>
         )
@@ -293,9 +291,8 @@ export default function AddContacts({ navigation, route }) {
                 inputStyle={{ paddingBottom: 24, color: "#444" }}
                 style={styles.searchBarStyle}
             />
-            <ListHeaderComponentx selected={selected} setSelected={setSelected} cacheContact={cacheContact} scrollRef={scrollRef} />
+            <ListHeaderComponentx selected={selected} setSelected={setSelected} cacheContact={cacheContact} scrollRef={scrollRef} cloudName={cloudName} />
             <FlatList
-                // extraData={cacheContact}
                 data={matchCheck == ""
                     ? contactList.filter(i => i.phoneNumbers.some(j => cacheContact?.some(k => k.number === j))).sort((a, b) => a.displayName.localeCompare(b.displayName))
                     : contactList.filter(i => i.phoneNumbers.some(j => cacheContact?.includes(j))).sort((a, b) => a.displayName.localeCompare(b.displayName))
@@ -305,6 +302,7 @@ export default function AddContacts({ navigation, route }) {
                 keyExtractor={(item) => item.recordID}
                 initialNumToRender={50}
                 renderItem={({ item }) => <RenderItem
+                    cloudName={cloudName}
                     navigation={navigation}
                     item={item}
                     cacheContact={cacheContact}
@@ -336,10 +334,9 @@ const styles = StyleSheet.create({
     contact: {
         flexDirection: "row",
         alignItems: "center",
-        paddingVertical: 12,
+        paddingVertical: 6,
         paddingStart: 12,
-        marginBottom: 8,
-        columnGap: 8,
+        columnGap: 4,
     },
     doneBtn: {
         width: 60,

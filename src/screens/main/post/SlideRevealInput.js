@@ -3,11 +3,12 @@ import { View, Animated, TouchableOpacity, TextInput as RNTextInput, StyleSheet,
 import Mi from 'react-native-vector-icons/MaterialIcons';
 
 const SlideRevealInput = ({
+    inputValue,
+    setInputValue,
     onChangeText = () => { },
 }) => {
     const animatedValue = useRef(new Animated.Value(0)).current;
     const [isExpanded, setIsExpanded] = useState(false);
-    const [inputValue, setInputValue] = useState('');
     const inputRef = useRef(null);
 
     const toggleExpand = () => {
@@ -70,6 +71,7 @@ const SlideRevealInput = ({
                     style={[styles.textInput]}
                     placeholder={"search"}
                     value={inputValue}
+                    maxLength={30}
                     onChangeText={(text) => {
                         setInputValue(text);
                         onChangeText(text);
@@ -87,14 +89,14 @@ const SlideRevealInput = ({
             >
                 <TouchableOpacity
                     activeOpacity={0.7}
-                    onPress={() => {!isExpanded && toggleExpand()}}
+                    onPress={() => { !isExpanded && toggleExpand() }}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
                     <Mi
                         name={"search"}
                         size={26}
                         color={"#66b"}
-                        style={{marginTop: 8}}
+                        style={{ marginTop: 2 }}
                     />
                 </TouchableOpacity>
             </Animated.View>
@@ -128,18 +130,22 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         overflow: 'hidden',
         borderBottomWidth: 1,
+        // backgroundColor: "yellow",
+        height: 28
+
     },
     inputWrapper: {
         justifyContent: 'center',
     },
     textInput: {
         flex: 1,
-        minHeight: 38,
+        // minHeight: 28,
         fontSize: 14,
         color: '#000',
         paddingLeft: 28,
-        // includeFontPadding: false,
-        // textAlignVertical: 'center',
+        includeFontPadding: false,
+        textAlignVertical: 'bottom',
+        paddingBottom: 4,
     },
     closeIconWrapper: {
         justifyContent: 'center',

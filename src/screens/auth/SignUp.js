@@ -1,4 +1,4 @@
-import { use, useState } from "react"
+import { useState } from "react"
 import { ActivityIndicator, Keyboard, Linking, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import { TextInput } from "react-native-paper"
 import { url } from "../../apis/socket"
@@ -10,7 +10,7 @@ export default function SignUp({ navigation }) {
     const [resMail, setResMail] = useState("")
 
     const [userName, setUserName] = useState("Peter")
-    const [email, setEmail] = useState("petervenwest1@gmail.com")
+    const [email, setEmail] = useState("peterolanrewaju22@gmail.com")
     const [password, setPassword] = useState("123456")
     const [phoneNum, setPhoneNum] = useState("9069168889")
     const [country, setCountry] = useState({

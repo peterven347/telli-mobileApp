@@ -3,13 +3,13 @@ import { useToken } from "../store/useStore";
 
 export const decrypt = async (encryptedString) => {
     const privateKey = useToken.getState().privateKey
-
     try {
-        const payload = JSON.parse(
+        console.log(encryptedString)
+        const payload = await JSON.parse(
             Buffer.from(encryptedString, "base64").toString("utf8")
         );
         const { encryptedKey, iv, data } = payload;
-        const aesKey = await privateDecrypt(
+        const aesKey = privateDecrypt(
             privateKey,
             Buffer.from(encryptedKey, "base64")
         );

@@ -3,12 +3,12 @@ const DataSchema = {
     primaryKey: "id",
     properties: {
         id: "objectId",
-        _id: "string?",
-        domain_id: "string",
-        sector_id: "string",
-        creator_id: "string",
+        domain_id: "objectId",
+        sector_id: "objectId",
+        creator_id: "objectId",
         createdAt: "int",
         type: "string",
+        _id: "string?",
         note: "string?",
         uri: "string?",
         size: "int?"
@@ -18,25 +18,25 @@ const DataSchema = {
 const MemberSchema = {
     name: 'Member',
     properties: {
-        _id: "string",
+        _id: "objectId",
         user_name: "string",
-        role: "string"
+        isAdmin: "bool"
     }
 };
 const SectorSchema = {
     name: "Sector",
     primaryKey: "_id",
     properties: {
-        _id: "string",
-        domain_id: "string",
+        _id: "objectId",
+        domain_id: "objectId",
         title: "string",
         status: "string",
         members: "Member[]",
-        isMember: { type: "bool", default: true },
-        unread: { type: "int", default: 0 },
-        lastViewedMessageId: "string?",
+        lastMessageId: "objectId?",
         publicKey: "string?",
         time: "int?",
+        unread: { type: "int", default: 0 },
+        isMember: { type: "bool", default: true },
     },
 }
 
@@ -44,11 +44,12 @@ const DomainSchema = {
     name: "Domain",
     primaryKey: "_id",
     properties: {
-        _id: "string",
+        _id: "objectId",
         name: "string",
-        pinned: { type: "bool", default: false },
         settings: "mixed{}",
+        unread: { type: "int", default: 0 },
         time: { type: "int", default: Date.now },
+        pinned: { type: "bool", default: false },
     },
 }
 

@@ -1,28 +1,27 @@
-import React, { memo, useEffect, useState } from "react"
+import React, { memo, useCallback, useState } from "react"
 import { Dimensions, Image, Pressable, SectionList, StyleSheet, Text, View } from "react-native"
 import { Badge } from "react-native-paper"
-import { useQuery } from '@realm/react';
+import { useQuery, useRealm } from '@realm/react';
+import { BSON } from "realm";
 import { sectionDate } from "../../../../utils/dateFormats"
-import { url } from "../../../../apis/socket";
-import { useChatBoxSectorId, useDomain } from "../../../../store/useStore";
+import { useChatBoxSectorId, useCloudName, useDomain } from "../../../../store/useStore";
 import ExitDomainModal from "../ExitDomainModal";
 import EditDomainModal from "../EditDomainModal"
 import Dropdown from "../../../../components/DropDown"
 import Menu from "../../../../components/Menu"
 
-const { width, height } = Dimensions.get("screen")
+const { width } = Dimensions.get("screen")
 
 const CurrDomainHeader = memo(({ i, navigation, dropVisible, setDropVisible, menuVisible, setMenuVisible, setEditDomainModalVisible, setExitDomainModalVisible, dropDownOption, setDropDownOption }) => {
-    const domains = useQuery("Domain");
     const { currDomainId } = useDomain()
-    const sectors = useQuery('Sector').filtered('domain_id == $0', currDomainId);
-    const currDomain = domains.find(i => i._id === currDomainId)
+    const sectors = useQuery('Sector').filtered('domain_id == $0', new BSON.ObjectId(currDomainId));
+    const currDomain = useQuery("Domain").filtered("_id == $0", new BSON.ObjectId(currDomainId))[0];
 
     return (
         <View key={i._id} style={styles.currDomainHeader}>
             <View style={{ flexDirection: "row" }}>
-                <Text numberOfLines={1} style={{ width: "74%", fontWeight: "bold", fontSize: 16 }}>{currDomain.name}</Text>
-                <View style={{ flexDirection: "row", columnGap: 16, marginLeft: "auto" }}>
+                <Text numberOfLines={1} style={styles.domainName}>{currDomain.name}</Text>
+                <View style={styles.dropAndMenu}>
                     <Dropdown
                         dropVisible={dropVisible} setDropVisible={setDropVisible} dropDownOption={dropDownOption} setDropDownOption={setDropDownOption}
                     />
@@ -37,55 +36,53 @@ const CurrDomainHeader = memo(({ i, navigation, dropVisible, setDropVisible, men
     )
 })
 
-const RenderItem = ({ navigation, currDomainId, _id, title, unread, item, setChatBoxSectorId, setChatBoxVisible, setFocusTextInput }) => {
-    const handlePress = () => {
-        if (currDomainId === "ccccccc" && title !== "bot") {
-            navigation.navigate("post", { screen: "profile", params: { _id: _id, title: title, routeName: "main" } })
-        } else if (currDomainId === "ccccccc" && title === "AI") {
+const DM_ID = "cccccccccccccccccccccccc"
+
+const RenderItem = ({ navigation, currDomainId, _id, title, unread, item, setChatBoxSectorId, setChatBoxVisible, cloudName }) => {
+    const handlePress = useCallback(() => {
+        setChatBoxSectorId(_id);
+        setChatBoxVisible(true);
+        navigation.getParent()?.setOptions({ tabBarStyle: { display: 'none' } });
+    }, [_id, setChatBoxSectorId, setChatBoxVisible, navigation]);
+
+    const handleNavigate = useCallback(() => {
+        if (currDomainId === DM_ID && title !== "bot") {
+            navigation.navigate("feed", { screen: "profile", params: { _id, title, routeName: "main" } });
         } else {
-            navigation.navigate("sectorDetail", { sectorId: _id })
+            navigation.navigate("sectorDetail", { sectorId: _id });
         }
-    }
+    }, [currDomainId, title, _id, navigation]);
+
     return (
-        <Pressable style={styles.renderItem} onPress={() => {
-            setChatBoxVisible(true);
-            setChatBoxSectorId(_id);
-            navigation.getParent()?.setOptions({
-                tabBarStyle: { display: 'none' },
-            });
-        }}>
-            <View style={{ flexDirection: "row", alignItems: "center", width: width - 75, paddingEnd: 3 }}>
-                <View style={styles.sectionHeader}>
-                    <Pressable onPress={handlePress} >
-                        <Image source={{ uri: `${url}/chat/sector_img/${_id}`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.sectorLogo} />
-                    </Pressable>
-                    <Text numberOfLines={1} style={{ fontWeight: "600", backgroundColor: title === "bot" ? "#66b" : "transparent", marginStart: 4, borderRadius: 2 }}>{title}</Text>
-                </View>
-                {unread >= 1 && <Badge size={16} style={{ color: "#fff", backgroundColor: "#66b", margin: "auto", marginRight: 0, marginTop: 8 }} >{unread}</Badge>}
+        <Pressable style={styles.renderItem} onPress={handlePress}>
+            <View style={styles.sectionHeader}>
+                <Pressable onPress={handleNavigate} style={styles.headerImg}>
+                    <Image source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${_id}` }} style={styles.sectorLogo} />
+                    {/* <Image source={{ uri: `https://via.assets.so/game.jpg?w=1280&h=${Math.floor(Math.random() * 100)}` }} style={styles.sectorLogo} /> */}
+                    <Text numberOfLines={1} style={[styles.title, { backgroundColor: title === "bot" ? "#66b" : "transparent" }]}>{title}</Text>
+                </Pressable>
+                {unread > 0 && <Badge size={16} style={styles.badge} >{unread}</Badge>}
             </View>
 
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: width - 75, paddingStart: 2, paddingEnd: 4 }}>
+            <View style={styles.lastItem}>
                 <Text numberOfLines={1} style={styles.note}>
                     {item.note ? item.note
                         : item.type?.startsWith("image") ? '📷'
-                            : item.type?.startsWith("audio") ? '⏺️'
+                            : item.type?.startsWith("audio") ? '🎧'
                                 : item.type?.startsWith("video") ? '🎞️'
                                     : item.type?.startsWith("application") ? '📄'
-                                        : null
+                                        : item.type?.startsWith("location") ? '📍'
+                                            : null
                     }
                 </Text>
                 {
                     item._id
-                        ? <Text style={{ fontSize: 10, color: "#0000" }}>{sectionDate(item._id)}</Text>
+                        ? <Text style={styles.timeText}>{sectionDate(item._id)}</Text>
                         : item.id
                             ? <View style={{ flexDirection: "row", columnGap: 1, top: 5 }}>
-                                <Text style={{ fontSize: 10, color: "#0000" }}>
-                                    --
-                                </Text>
-                                <Text style={{ position: "relative", top: -4.2 }}>{":"}</Text>
-                                <Text style={{ fontSize: 10, color: "#0000" }}>
-                                    --
-                                </Text>
+                                <Text style={styles.timeText}>--</Text>
+                                <Text style={{ position: "relative", top: -4.2 }}>:</Text>
+                                <Text style={styles.timeText}>--</Text>
                             </View>
                             : null
                 }
@@ -94,69 +91,66 @@ const RenderItem = ({ navigation, currDomainId, _id, title, unread, item, setCha
     );
 };
 
-export default function DomainSectors({ navigation, dropVisible, setDropVisible, chatBoxVisible, setChatBoxVisible, setFocusTextInput }) {
-    const domains = useQuery("Domain");
+export default function DomainSectors({ navigation, dropVisible, setDropVisible, setChatBoxVisible }) {
+    const realm = useRealm()
     const sectorsDB = useQuery("Sector")
-    const dataDB = useQuery("Data")
     const { currDomainId } = useDomain()
+    const { cloudName } = useCloudName()
     const { setChatBoxSectorId } = useChatBoxSectorId()
     const [menuVisible, setMenuVisible] = useState(false)
     const [editDomainModalVisible, setEditDomainModalVisible] = useState(false)
     const [exitDomainModalVisible, setExitDomainModalVisible] = useState(false)
     const [dropDownOption, setDropDownOption] = useState("all")
+    const currDomain = useQuery("Domain").filtered("_id == $0", new BSON.ObjectId(currDomainId))[0]
 
-    let currDomain = domains.find(i => i._id === currDomainId)
     const getSections = () => {
         switch (dropDownOption) {
             case "unread":
                 return sectorsDB
-                    .filtered("domain_id == $0 AND unread > 0", currDomainId)
+                    .filtered("domain_id == $0 AND unread > 0", new BSON.ObjectId(currDomainId))
                     .sorted("time", true);
 
             case "sort A-Z":
                 return sectorsDB
-                    .filtered("domain_id == $0", currDomainId)
+                    .filtered("domain_id == $0", new BSON.ObjectId(currDomainId))
                     .sorted("title", false);
 
             default:
                 return sectorsDB
-                    .filtered("domain_id == $0", currDomainId)
+                    .filtered("domain_id == $0", new BSON.ObjectId(currDomainId))
                     .sorted("time", true);
         }
     };
 
     const sections = getSections()
         .map(sector => {
-            const results = dataDB
-                .filtered("sector_id == $0", sector._id)
-                // .filtered("sector_id == $0 AND dateInfo == $1", sector._id, null)
-                .sorted("createdAt", true);
+            const result = sector?.lastMessageId ? realm.objectForPrimaryKey("Data", sector.lastMessageId) : null;
             return {
                 ...sector,
                 title: sector.title,
-                data: results.length > 0 ? [{ _id: results[0]._id, id: results[0].id, note: results[0].note, type: results[0].type }] : [{}],
+                data: result ? [{ _id: result._id, id: result.id, note: result.note, type: result.type }] : [{}],
             };
         }) ?? [];
 
     return (
         <View style={styles.domainSectors}>
-            <View>
-                {editDomainModalVisible && <EditDomainModal _id={currDomainId} editDomainModalVisible={editDomainModalVisible} setEditDomainModalVisible={setEditDomainModalVisible} />}
-                {exitDomainModalVisible && <ExitDomainModal domain={currDomain?.name} exitDomainModalVisible={exitDomainModalVisible} setExitDomainModalVisible={setExitDomainModalVisible} />}
-            </View>
+            {editDomainModalVisible && <EditDomainModal _id={new BSON.ObjectId(currDomainId)} editDomainModalVisible={editDomainModalVisible} setEditDomainModalVisible={setEditDomainModalVisible} />}
+            {exitDomainModalVisible && <ExitDomainModal domainName={currDomain?.name} exitDomainModalVisible={exitDomainModalVisible} setExitDomainModalVisible={setExitDomainModalVisible} />}
 
-            {domains && currDomainId && (
-                (() => {
-                    const matchedDomain = domains.find(i => i._id === currDomainId)
-                    return matchedDomain ?
-                        <CurrDomainHeader
-                            key={matchedDomain._id} i={matchedDomain} navigation={navigation}
-                            dropVisible={dropVisible} setDropVisible={setDropVisible}
-                            menuVisible={menuVisible} setMenuVisible={setMenuVisible}
-                            setEditDomainModalVisible={setEditDomainModalVisible} setExitDomainModalVisible={setExitDomainModalVisible}
-                            dropDownOption={dropDownOption} setDropDownOption={setDropDownOption}
-                        /> : null;
-                })()
+            {currDomain && (
+                <CurrDomainHeader
+                    key={currDomain._id}
+                    i={currDomain}
+                    navigation={navigation}
+                    dropVisible={dropVisible}
+                    setDropVisible={setDropVisible}
+                    menuVisible={menuVisible}
+                    setMenuVisible={setMenuVisible}
+                    setEditDomainModalVisible={setEditDomainModalVisible}
+                    setExitDomainModalVisible={setExitDomainModalVisible}
+                    dropDownOption={dropDownOption}
+                    setDropDownOption={setDropDownOption}
+                />
             )}
 
             <SectionList
@@ -173,7 +167,7 @@ export default function DomainSectors({ navigation, dropVisible, setDropVisible,
                         currDomainId={currDomainId}
                         setChatBoxSectorId={setChatBoxSectorId}
                         setChatBoxVisible={setChatBoxVisible}
-                        setFocusTextInput={setFocusTextInput}
+                        cloudName={cloudName}
                     />
                 )}
                 contentContainerStyle={styles.sectionList}
@@ -183,8 +177,15 @@ export default function DomainSectors({ navigation, dropVisible, setDropVisible,
 }
 
 const styles = StyleSheet.create({
+    badge: {
+        color: "#fff",
+        backgroundColor: "#66b",
+        margin: "auto",
+        marginRight: 0,
+        marginTop: 3
+    },
     currDomainHeader: {
-        paddingStart: 4,
+        paddingStart: 3,
         paddingTop: 8,
         width: width - 75,
         height: 50,
@@ -195,15 +196,35 @@ const styles = StyleSheet.create({
         top: 0,
         zIndex: 1
     },
+    domainName: {
+        width: "74%",
+        fontWeight: "bold",
+        fontSize: 16
+    },
     domainSectors: {
         flex: 1,
         width: "100%",
         marginStart: 74,
         backgroundColor: "#fff",
     },
+    dropAndMenu: {
+        columnGap: 16,
+        flexDirection: "row",
+        marginLeft: "auto"
+    },
+    lastItem: {
+        width: width - 75,
+        paddingStart: 2,
+        paddingEnd: 4,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        alignItems: "baseline"
+    },
     note: {
         width: "76%",
         fontSize: 14,
+        paddingStart: 3,
         marginRight: 5,
         fontWeight: '500',
         lineHeight: 20,
@@ -218,24 +239,36 @@ const styles = StyleSheet.create({
     },
     sectionList: {
         width: "100%",
-        paddingStart: 4,
         backgroundColor: "#fff",
         paddingEnd: 6,
         paddingTop: 56,
         paddingBottom: 86,
     },
-    sectionHeader: {
+    headerImg: {
         maxWidth: "70%",
         flexDirection: "row",
-        // flexGrow: 1,
-        // alignSelf: 'flex-start',
-        columnGap: 1,
+        paddingStart: 3,
         alignItems: "center",
     },
+    sectionHeader: {
+        width: width - 75,
+        paddingEnd: 3,
+        flexDirection: "row",
+        alignItems: "center"
+    },
     sectorLogo: {
-        width: 34,
-        height: 34,
+        width: 30,
+        height: 30,
         borderRadius: 17,
         backgroundColor: "#ccc"
+    },
+    title: {
+        marginStart: 4,
+        borderRadius: 2,
+        fontWeight: "600"
+    },
+    timeText: {
+        fontSize: 10,
+        color: "#0000"
     }
 })

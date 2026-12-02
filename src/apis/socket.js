@@ -2,7 +2,8 @@ import * as Keychain from "react-native-keychain"
 import { io } from "socket.io-client"
 import { useToken } from "../store/useStore"
 
-export const url = "http://10.247.132.133:3000"
+// export const url = "http://10.170.125.133:3000"
+export const url = "http://130.162.52.49:3000"  //org
 export let socket;
 export const initSocket = async () => {
     if (!useToken.persist.hasHydrated) {
@@ -16,18 +17,9 @@ export const initSocket = async () => {
     });
     return socket;
 };
-
-export const connectSocket = () => {
-    socket.connect()
-};
-
+   
 export const socketEmit = (e, data) => {
     socket.emit(e, data)
-};
-
-
-export const disconnectSocket = () => {
-    socket.disconnect()
 };
 
 const refreshSocketToken = (token) => {
@@ -36,7 +28,7 @@ const refreshSocketToken = (token) => {
 };
 
 export const refreshAccessToken = async () => {
-    disconnectSocket()
+    socket.disconnect()
     const { accessToken } = useToken.getState();
     const refreshToken = await Keychain.getGenericPassword({ service: "refreshToken" });
     const httpCall = await fetch(`${url}/user/refresh-access-token`, {
@@ -55,7 +47,6 @@ export const refreshAccessToken = async () => {
         await useToken.getState().setAccessToken(res.accessToken);
         return (res.accessToken)
     } else {
-        console.log(res)
         if (res.message === "TokenExpiredError") {
             await useToken.getState().setAccessToken("");
         }

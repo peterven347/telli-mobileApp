@@ -2,10 +2,10 @@ import React, { useEffect, useRef, useState, useCallback, memo } from 'react'
 import Zoom from 'react-native-zoom-reanimated'
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, interpolate, Extrapolation } from 'react-native-reanimated'
 import { BackHandler, Modal, View, Text, FlatList, Dimensions, StyleSheet } from 'react-native'
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
+import {  GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import { scheduleOnRN } from 'react-native-worklets'
 import { VideoView, useEvent, useVideoPlayer } from 'react-native-video';
-import { useAudio, useChatImages } from '../../../../store/useStore'
+import {useAudio} from "../../../store/useStore"
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window')
 
@@ -17,10 +17,10 @@ const PictureItem = memo(function PictureItem({ media, flatListRef, onDismiss })
     const translateY = useSharedValue(0)
     const opacity = useSharedValue(1)
 
-    const dismissGesture = Gesture.Pan()
-        .activeOffsetY([-10, 10])
-        .failOffsetX([-15, 15])
-        .onUpdate((event) => {
+    const dismissGesture = usePanGesture({
+        activeOffsetY: ([-10, 10]),
+        failOffsetX: ([-15, 15]),
+        onUpdate: ((event) => {
             translateY.value = event.translationY
             opacity.value = interpolate(
                 Math.abs(event.translationY),
@@ -28,8 +28,8 @@ const PictureItem = memo(function PictureItem({ media, flatListRef, onDismiss })
                 [1, 0.4],
                 Extrapolation.CLAMP
             )
-        })
-        .onEnd((event) => {
+        }),
+        onDeactivate: ((event) => {
             if (Math.abs(event.velocityY) > 800 || Math.abs(translateY.value) > SCREEN_HEIGHT * 0.25) {
                 translateY.value = withSpring(
                     event.translationY > 0 ? SCREEN_HEIGHT : -SCREEN_HEIGHT,
@@ -42,7 +42,8 @@ const PictureItem = memo(function PictureItem({ media, flatListRef, onDismiss })
                 translateY.value = withSpring(0)
                 opacity.value = withSpring(1)
             }
-        })
+        })    
+    })
 
     const imageAnimatedStyle = useAnimatedStyle(() => ({
         transform: [{ translateY: translateY.value }],
@@ -103,10 +104,11 @@ const VideoItem = memo(function VideoItem({ media, isActive }) {
     // }, []);
 
     return (
-        <VideoView style={styles.slide}
+        <VideoView
+            // style={styles.slide}
+            style={styles.media}
             ref={videoViewRef}
             player={player}
-            style={styles.media}
             controls
             enterPictureInPictureOnLeave={true}
             resizeMode="contain"
@@ -124,7 +126,7 @@ const RenderItem = memo(function RenderItem({ item, index, currentIndex, flatLis
 })
 
 
-export default function ChatBoxImagesModal({ navigation, route }) {
+export default function ImagesCarousel({ navigation, route }) {
     const { media, mediaIndex } = route.params
     const [currentIndex, setCurrentIndex] = useState(mediaIndex || 0)
     const flatListRef = useRef(null)
@@ -162,7 +164,7 @@ export default function ChatBoxImagesModal({ navigation, route }) {
     )
 
     return (
-        <GestureHandlerRootView style={styles.root}>
+        <View style={styles.root}>
             <Animated.View style={styles.container}>
                 <View style={{ flex: 1, backgroundColor: '#000' }}>
                     <FlatList
@@ -181,7 +183,7 @@ export default function ChatBoxImagesModal({ navigation, route }) {
                     />
                 </View>
             </Animated.View>
-        </GestureHandlerRootView>
+        </View>
     )
 }
 

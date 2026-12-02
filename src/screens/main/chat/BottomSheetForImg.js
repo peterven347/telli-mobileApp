@@ -2,17 +2,21 @@ import React, { useEffect, useRef, useState } from "react";
 import { BackHandler, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useDomainImg } from "../../../store/useStore"
 import { pick, types } from '@react-native-documents/picker'
-import { Camera, useCameraDevice } from "react-native-vision-camera"
+import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from "react-native-vision-camera"
 import Ant from "react-native-vector-icons/AntDesign";
 import Sli from "react-native-vector-icons/SimpleLineIcons";
 
-export default function ButtomSheetForImg({ bottomSheetRef }) {
-    const { setImageUri } = useDomainImg()
+export default function ButtomSheetForImg({ bottomSheetRef, imgisForSector }) {
+    const { setDomainImgUri, setSectorImgUri } = useDomainImg()
     const indexRef = useRef(null);
     const camera = useRef(null)
+    const { hasPermission, requestPermission } = useCameraPermission()
     const [cameraOn, setCameraOn] = useState(false)
     const [camSide, setCamSide] = useState("back")
     const device = useCameraDevice(camSide);
+    const photoOutput = usePhotoOutput();
+    const [isReady, setIsReady] = useState(false);
+
 
     const rotateCamera = () => {
         if (camSide === "back") {
@@ -21,12 +25,27 @@ export default function ButtomSheetForImg({ bottomSheetRef }) {
             setCamSide("back")
         }
     }
+
     const camCapture = async () => {
-        const file = await camera.current?.takePhoto()
-        bottomSheetRef.current.close()
-        const fileName = file.path.split("/").pop()
-        setCameraOn(false)
-        setImageUri({ fileName: fileName, type: "image/jpeg", uri: `file://${file.path}` })
+        try {
+            const photo = await photoOutput.capturePhoto({}, {});
+            const tempPath = await photo.saveToTemporaryFileAsync();
+            photo.dispose();
+
+            const fileName = `${Date.now()}.jpg`;
+            const permanentPath = `${RNFS.DocumentDirectoryPath}/${fileName}`;
+
+            await RNFS.moveFile(tempPath, permanentPath);
+            const fileUri = `file://${permanentPath}`;
+            setCameraOn(false)
+            if (imgisForSector) {
+                setSectorImgUri({ fileName: fileName, type: "image/jpeg", uri: fileUri })
+            } else {
+                setDomainImgUri({ fileName: fileName, type: "image/jpeg", uri: fileUri66666666 })
+            }
+        } catch (err) {
+            console.log(err)
+        }
     }
 
     const openGallery = async () => {
@@ -36,8 +55,18 @@ export default function ButtomSheetForImg({ bottomSheetRef }) {
             type: [types.images]
         })
         bottomSheetRef.current.close()
-        setImageUri({ fileName: file[0].name, type: file[0].type, uri: file[0].uri })
+        if (imgisForSector) {
+            setSectorImgUri({ fileName: file[0].name, type: file[0].type, uri: file[0].uri })
+        } else {
+            setDomainImgUri({ fileName: file[0].name, type: file[0].type, uri: file[0].uri })
+        }
     }
+
+
+    useEffect(() => {
+        if (!hasPermission) requestPermission()
+    }, [hasPermission, requestPermission])
+
 
     useEffect(() => {
         const backAction = () => {
@@ -141,7 +170,7 @@ const styles = StyleSheet.create({
     },
     text: {
         fontSize: 18,
-        fontWeight: "bold",
+        fontWeight: 700,
         color: "#444"
     },
     title: {

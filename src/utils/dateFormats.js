@@ -112,27 +112,27 @@ export function postDate(dateString) {
 
 	if (diffMs < msPerHour) {
 		const minutes = Math.floor(diffMs / msPerMinute);
-		return `${minutes} min${minutes !== 1 ? "s" : ""} ago`;
+		return `${minutes} min${minutes !== 1 ? "s" : ""}`;
 	}
 
 	if (diffMs < msPerDay) {
 		const hours = Math.floor(diffMs / msPerHour);
-		return `${hours} hr${hours !== 1 ? "s" : ""} ago`;
+		return `${hours} hr${hours !== 1 ? "s" : ""}`;
 	}
 
 	if (diffMs < msPerWeek) {
 		const days = Math.floor(diffMs / msPerDay);
-		return `${days} day${days !== 1 ? "s" : ""} ago`;
+		return `${days} day${days !== 1 ? "s" : ""}`;
 	}
 
 	if (diffMs < msPerMonth) {
 		const weeks = Math.floor(diffMs / msPerWeek);
-		return `${weeks} wk${weeks !== 1 ? "s" : ""} ago`;
+		return `${weeks} wk${weeks !== 1 ? "s" : ""}`;
 	}
 
 	if (diffMs < msPerYear) {
 		const months = Math.floor(diffMs / msPerMonth);
-		return `${months} month${months !== 1 ? "s" : ""} ago`;
+		return `${months} month${months !== 1 ? "s" : ""}`;
 	}
 
 	const years = Math.floor(diffMs / msPerYear);

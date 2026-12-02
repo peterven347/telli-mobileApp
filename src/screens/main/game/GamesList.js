@@ -97,12 +97,11 @@ const groupGamesByType = (gameList) => {
 }
 
 const games = [
-    // https://rawg.io/?utm_source=chatgpt.com
     {
         _id: "23",
         name: "Chess",
         bgImg: "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Ftse2.mm.bing.net%2Fth%2Fid%2FOIP.VxaEhV-r1-n4eQqcD45TuwHaE7%3Fpid%3DApi&f=1&ipt=22d75fb69c8eefcb1beaa464182716c64cc7efe0f925faff0b31f541fd8c943b&ipo=images",
-        webUrl: "http://10.81.36.133:5173",
+        webUrl: "https://poki.com/en/g/drive-mad",
         type: "strategy",
         rating: 4.8,
         ratingCount: 2100,
@@ -112,7 +111,7 @@ const games = [
         _id: "232",
         name: "Checkers",
         bgImg: "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Ftse4.mm.bing.net%2Fth%2Fid%2FOIP.eMPWFJZBcjStu-hPv-z0mgHaEK%3Fpid%3DApi&f=1&ipt=821984d04271cd09a100335006c63026b404e5bf97c7ddb7636dbe17613e62e2&ipo=images",
-        webUrl: "http://10.81.36.133:5173",
+        webUrl: "https://poki.com/en/g/smash-karts",
         type: "strategy",
         rating: 4.8
     },
@@ -120,7 +119,7 @@ const games = [
         _id: "2",
         name: "Adventure Quest",
         bgImg: "https://media.rawg.io/media/resize/640/-/games/d74/d744a3b0f6f0f0bc63f5ceb9b5e63230.jpeg",
-        webUrl: "http://10.81.36.133:5173",
+        webUrl: "https://poki.com/en/g/level-devil",
         type: "action",
         rating: 4.8
     },
@@ -128,7 +127,7 @@ const games = [
         _id: "1",
         name: "Puzzle Master",
         bgImg: "https://media.rawg.io/media/resize/640/-/games/f24/f24d20c6fddb77fe83d39cbfd7d4687f.jpg",
-        webUrl: "http://10.81.36.133:5173",
+        webUrl: "https://poki.com/en/g/stickman-hook",
         type: "arcade",
         rating: 4.8
     },
@@ -136,7 +135,7 @@ const games = [
         _id: "3",
         name: "Cosmic Runner",
         bgImg: "https://media.rawg.io/media/resize/640/-/games/041/041e04184322bc859d617b790d8bfab9.jpg",
-        webUrl: "http://10.81.36.133:5173",
+        webUrl: "https://poki.com/en/g/moto-x3m",
         type: "arcade",
         rating: 4.8
     },
@@ -144,7 +143,7 @@ const games = [
         _id: "223",
         name: "Cosmic Runner",
         bgImg: "https://media.rawg.io/media/resize/640/-/games/f24/f24d20c6fddb77fe83d39cbfd7d4687f.jpg",
-        webUrl: "http://10.81.36.133:5173",
+        webUrl: "https://play2048.co/",
         type: "arcade",
         rating: 4.8
     },
@@ -152,14 +151,14 @@ const games = [
         _id: "37",
         name: "Cosmic Runner2",
         bgImg: "https://media.rawg.io/media/resize/640/-/games/9b2/9b20adbf00491d56ad6793654067f2fd.jpg",
-        webUrl: "http://10.81.36.133:5173",
+        webUrl: "https://www.crazygames.com/game/shell-shockers",
         type: "arcade"
     },
     {
         _id: "437",
         name: "Cosmic Runner2",
         bgImg: "https://media.rawg.io/media/resize/640/-/games/10d/10dd957940dbaedc77a08730995194c7.jpg",
-        webUrl: "http://10.81.36.133:5173",
+        webUrl: "https://www.crazygames.com/game/bloxdhop-io",
         type: "arcade"
     },
     {

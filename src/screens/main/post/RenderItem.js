@@ -1,12 +1,11 @@
 import React, { } from "react"
-import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native"
+import { Alert, Image, Pressable, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native"
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
-import { url } from '../../../apis/socket';
-import { likePost } from "../../../apis/post.api";
+import { POST_URL, useLikeComment, useLikePost } from "../../../apis/post.api";
 import { postDate } from '../../../utils/dateFormats';
+import { useCloudName } from "../../../store/useStore";
 import MemoizedImage from "./MemoizedImage";
-
-const POST_URL = url + "/post"
+import ParsedText from "../../../components/ParsedText";
 
 const formatCounts = (num) => {
     if (!num) return 0;
@@ -16,12 +15,14 @@ const formatCounts = (num) => {
     }).format(num);
 }
 
-const RenderItem = ({ item, index, navigation, handlePress, userId }) => {
+const RenderItem = ({ item, index, parent_post_id, navigation, handlePress, userId }) => {
+    const { mutate } = parent_post_id ? useLikeComment({ postId: parent_post_id }) : useLikePost()
+    const { cloudName } = useCloudName()
     return (
         <View style={styles.renderItem}>
             {!userId && <View style={styles.reelHeader}>
                 <TouchableOpacity activeOpacity={0.7} onPress={() => { navigation.navigate("profile", { userId: item.creator_id, userName: item.creator_name }) }} >
-                    <Image source={{ uri: `${POST_URL}/sector_img/${item.creator_id}.jpg` }} style={styles.profileImg} />
+                    <Image source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${item.creator_id}` }} style={styles.profileImg} />
                 </TouchableOpacity>
                 <View style={styles.userNameView}>
                     <Text style={styles.userName}>{item.creator_name}</Text>
@@ -33,43 +34,45 @@ const RenderItem = ({ item, index, navigation, handlePress, userId }) => {
                     </TouchableOpacity>
                 </View>
             </View>}
-            {item.text && <View>
-                <Text selectable style={styles.note} onPress={() => { navigation.push("comments", item) }}>{item.text}</Text>
-            </View>}
+            {item.text &&
+                <ParsedText text={item.text} onMentionPress={(e) => { navigation.navigate("profile", { userName: e }) }} />
+                // <View>
+                //     <Text selectable style={styles.note} onPress={() => { navigation.push("comments", item) }}>{item.text}</Text>
+                // </View>
+            }
             <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 3, marginHorizontal: 3, gap: 1 }}>
-                {item.pictureFile?.map((i, index) => (
+                {item.images?.map((i, index) => (
                     <MemoizedImage key={i}
-                        index={index}
-                        images={item.pictureFile}
-                        uri={i}
+                        mediaIndex={index}
+                        media={item.images.map(i => ({ uri: `https://res.cloudinary.com/${cloudName}/image/upload/posts/${item._id}-${i}` }))}
+                        uri={`${item._id}-${i}`}
+                        navigation={navigation}
                     />
                 ))}
             </View>
 
             <View style={styles.footer}>
-                <View style={styles.footerIcon}>
-                    <TouchableOpacity onPress={() => { likePost(item._id) }}>
-                        <Mci name="heart-outline" size={20} color="#ccc" />
-                    </TouchableOpacity>
-                    <Text style={{ fontSize: 12 }}>{formatCounts(item.noOfLikes)}</Text>
+                <View style={{ flexDirection: "row", columnGap: "20%" }}>
+                    <Pressable style={styles.footerIcon} onPress={() => { mutate(item._id) }}>
+                        {
+                            item.isLiked ?
+                                <Mci name="heart" size={20} color="#f44" /> :
+                                <Mci name="heart-outline" size={20} color="#ccc" />
+                        }
+                        <Text style={{ fontSize: 12 }}>{formatCounts(item.likesCount)}</Text>
+                    </Pressable>
+                    <View style={styles.footerIcon}>
+                        <TouchableOpacity onPress={() => { navigation.navigate("textBoard", { postId: item._id, isForAComment: !!parent_post_id }) }}>
+                            {/* <TouchableOpacity onPress={() => { navigation.push("comments", item) }}> */}
+                            <Mci name="chat-outline" size={20} color="#ccc" />
+                        </TouchableOpacity>
+                        <Text style={{ fontSize: 12 }}>{formatCounts(item.commentsCount)}</Text>
+                    </View>
                 </View>
-                <View style={styles.footerIcon}>
-                    <TouchableOpacity onPress={() => { navigation.push("comments", item) }}>
-                        <Mci name="chat-outline" size={20} color="#ccc" />
-                    </TouchableOpacity>
-                    <Text style={{ fontSize: 12 }}>{formatCounts(item.noOfComments)}</Text>
-                </View>
-                <View style={styles.footerIcon}>
-                    <TouchableOpacity>
+                <View style={[styles.footerIcon, { minWidth: "auto" }]}>
+                    <TouchableOpacity onPress={() => { Share.share({ message: `${POST_URL}/posts/${item._id}` }) }}>
                         <Mci name="share-outline" size={20} color="#ccc" />
                     </TouchableOpacity>
-                    <Text style={{ fontSize: 12 }}>1M</Text>
-                </View>
-                <View style={styles.footerIcon}>
-                    <TouchableOpacity>
-                        <Mci name="book-outline" size={20} color="#ccc" />
-                    </TouchableOpacity>
-                    <Text style={{ fontSize: 12 }}>2.8k</Text>
                 </View>
             </View>
         </View>
@@ -79,7 +82,8 @@ const RenderItem = ({ item, index, navigation, handlePress, userId }) => {
 const styles = StyleSheet.create({
     footer: {
         width: '100%',
-        paddingVertical: 12,
+        paddingTop: 12,
+        paddingBottom: 4,
         paddingHorizontal: 4,
         flexDirection: "row",
         alignSelf: "center",
@@ -87,6 +91,9 @@ const styles = StyleSheet.create({
     },
     footerIcon: {
         alignItems: "center",
+        flexDirection: "row",
+        columnGap: 6,
+        minWidth: "12%"
     },
     note: {
         fontSize: 13,
@@ -108,12 +115,12 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         width: "100%",
         paddingVertical: 4,
-        borderBottomWidth: 0.5,
+        // borderBottomWidth: 0.5,
         borderBottomColor: "#ccc",
     },
     renderItem: {
         marginHorizontal: 4,
-        marginBottom: 10,
+        marginBottom: 3,
         borderRadius: 2,
         backgroundColor: "#fff",
     },
@@ -124,7 +131,8 @@ const styles = StyleSheet.create({
     },
     userName: {
         fontWeight: 500,
-        fontSize: 14
+        fontSize: 14,
+        //marginStart: -1
     },
     userNameView: {
         marginEnd: "auto",

@@ -1,11 +1,11 @@
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import { Image, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native"
 import { TabBar, TabView } from "react-native-tab-view";
 import Mci from "react-native-vector-icons/MaterialCommunityIcons"
-import { url } from "../../../apis/socket";
 import FlatListandBottomSheet from "./FlatListandBottomSheet";
 import { useInfiniteUserPosts } from "../../../apis/post.api";
-const POST_URL = url + "/post"
+import { useGetUser } from "../../../apis/user.api";
+import { useCloudName } from "../../../store/useStore";
 
 const Post = ({ navigation, route, userId }) => {
     const userPostsQuery = useInfiniteUserPosts({ userId: userId })
@@ -13,9 +13,11 @@ const Post = ({ navigation, route, userId }) => {
         <FlatListandBottomSheet navigation={navigation} route={route} query={userPostsQuery} />
     )
 }
-const Highlight = ({userId}) => {
+const Highlight = ({ userId }) => {
     return (
-        <Text>{userId}</Text>
+        <Text>
+            {/* <Text>{userId}</Text> */}
+        </Text>
     )
 }
 
@@ -45,7 +47,7 @@ function Tab({ navigation, userId }) {
             case "post":
                 return <Post navigation={navigation} route={route} userId={userId} />;
             case "highlight":
-                return <Highlight navigation={navigation} userId={userId} />;
+                return <Highlight navigation={navigation} userId={userId} route={route} />;
             default:
                 return null;
         }
@@ -64,31 +66,37 @@ function Tab({ navigation, userId }) {
 
 export default function Profile({ navigation, route }) {
     const { userId, userName } = route.params
-    const user = {
-        backdrop: "https://engage2.mtn.ng/resize/150/asset/205800445541/image/craft.webp",
-        bio: `a powerful and flexible low-level interface for streaming arbitrary application data between two peers, all in real time`,
-        followers: 9,
-        posts: 5
-    }
+    const { cloudName } = useCloudName()
+    const { data: user, isLoading } = useGetUser(userId, userName);
+    console.log(user)
+    // const user =  {
+    //     _id: userId,
+    //     name: userName,
+    // backdrop: "https://engage2.mtn.ng/resize/150/asset/205800445541/image/craft.webp",
+    // bio: `a powerful and flexible low-level interface for streaming arbitrary application data between two peers, all in real time`,
+    // followers: 9,
+    // posts: 5
+    // }
+
     return (
         <>
             <TouchableOpacity onPress={() => { navigation.reset({ index: 0, routes: [{ name: "frontPage" }] }) }} style={styles.backBtn}>
                 <Mci name="arrow-left-thin" size={32} margin="auto" color="#fff" />
             </TouchableOpacity>
-            <Image source={{ uri: `${POST_URL}/sector_img/${userId}.jpg`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.backdrop} />
+            <Image source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${userId}` }} style={styles.backdrop} />
             <View style={styles.profileImgView}>
-                <Image source={{ uri: `${POST_URL}/sector_img/${userId}.jpg`, headers: { Authorization: "Bearer " + "accessToken" } }} style={styles.profileImg} />
+                <Image source={{ uri: `https://res.cloudinary.com/${cloudName}/image/upload/profile_photo/${userId}` }} style={styles.profileImg} />
             </View>
             <Text style={styles.userName}>{userName}</Text>
             <View style={{ marginHorizontal: 8 }}>
-                <Text style={styles.bio}>{user.bio}</Text>
+                <Text style={styles.bio}>{user?.bio}</Text>
                 <View style={{ width: "50%", flexDirection: "row", justifyContent: "space-between" }}>
                     <Text>
-                        <Text style={{ fontWeight: 600 }}>{user.followers} </Text>
+                        <Text style={{ fontWeight: 600 }}>{user?.followers} </Text>
                         <Text>followers</Text>
                     </Text>
                     <Text>
-                        <Text style={{ fontWeight: 600 }}>{user.posts} </Text>
+                        <Text style={{ fontWeight: 600 }}>{user?.posts} </Text>
                         <Text>posts</Text>
                     </Text>
                 </View>
